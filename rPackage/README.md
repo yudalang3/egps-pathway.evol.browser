@@ -77,6 +77,8 @@ config_yytree(
 
 `library(yytree)` 不启动 JVM。配置时优先使用 eGPS2 自带 `jre`（含 macOS `jre/Contents/Home/bin/java` 布局），未内置时回退 `JAVA_HOME`。兼容的 Java 25 JRE 足以运行，只有重新编译桥接 JAR 才需要完整 JDK 25。Linux/macOS 解压分发包后如遇可执行权限丢失，可对 `jre/bin/java`（或 `jre/Contents/Home/bin/java`）执行 `chmod +x`。
 
+从仓库根目录运行 `bash scripts/validate_yytree_linux.sh` 可在 Linux 上复验发行包。先设置 `EGPS_HOME`，准备 JDK 25、R 包依赖、Python 的 `pillow`、`lxml`、`pypdf`、Poppler `pdftoppm` 和可嵌入的 TrueType CJK 字体。报告写入 `logs/yytree-linux-validation.*`。GitHub Actions 的 **yytree Cross-Platform Check** 可按平台接收兼容 eGPS2 ZIP 的 HTTPS 下载地址。macOS 传入带内置 JRE 的 ARM64 发行包。已提供 ZIP 的平台会上传原生集成报告，其他平台的原生运行状态仍为待验证。
+
 `max_memory_heap` 控制对象数据的堆内存（`-Xmx`，默认 `4g`），`max_memory_stack` 控制各线程的调用栈（`-Xss`，默认 `8m`）。深链树的 `StackOverflowError` 应调整栈，而非增加堆；栈仍有有限深度上限。两个参数都直接传入 Java 启动命令，更改其中任一项需 `restart = TRUE`。旧的 `max_memory=` 参数已移除，改用 `max_memory_heap=`。
 
 每个 R 会话只有一个 yytree JVM；`config_yytree()` 启动它，重复使用相同配置复用同一进程，不修改 R 的 `JAVA_HOME`，也不受其他 R 包的内嵌 JVM 配置影响。诊断信息包含实际 Java 版本、架构、MTV 类来源、PID 和日志路径。

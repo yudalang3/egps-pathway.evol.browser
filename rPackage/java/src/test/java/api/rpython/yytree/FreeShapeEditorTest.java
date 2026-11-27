@@ -86,21 +86,45 @@ public final class FreeShapeEditorTest {
             }
         }g.dispose();ImageIO.write(image,"png",directory.resolve("arrows.png").toFile());
     }
-    static JSONObject renderFixture(YyTreeBridge bridge,YyTreePreview p,Path directory,String name,List<JSONObject> targetLayers,JSONObject checks) throws Exception {
-        List<JSONObject> copied=targetLayers.stream().map(FreeShapes::copy).toList();
-        JSONObject scene=new JSONObject(true);
-        scene.putAll(p.canvas.scene);
-        JSONArray layers=new JSONArray();
-        for(var layer:p.canvas.layers)if(!layer.containsKey("mode"))layers.add(layer);
-        layers.addAll(copied);
-        scene.put("layers",layers);
+    record ReplayState(String snapshot, List<JSONObject> layers) {}
+
+    static ReplayState replayState(YyTreePreview p) {
+        List<JSONObject> layers=p.editor.layers.stream().map(FreeShapes::copy).toList();
+        String snapshot=p.exportSnapshot();
+        var freeLayers=JSON.parseObject(snapshot).getJSONArray("layers").stream()
+            .map(JSONObject.class::cast).filter(layer->layer.containsKey("mode")).toList();
+        require(freeLayers.equals(JSON.parseArray(JSON.toJSONString(layers,
+            com.alibaba.fastjson.serializer.SerializerFeature.DisableCircularReferenceDetect))),
+            "Export snapshot differs from the editor layers");
+        return new ReplayState(snapshot,layers);
+    }
+
+    static JSONObject renderHeatmapFixture(YyTreeBridge bridge,YyTreePreview p,Path directory,String name,
+                                           JSONObject heatmap) throws Exception {
+        AtomicReference<ReplayState> state=new AtomicReference<>();
+        SwingUtilities.invokeAndWait(()->{
+            var layers=p.editor.layers;
+            var saved=new ArrayList<>(layers);
+            try {
+                layers.clear();
+                layers.add(heatmap);
+                state.set(replayState(p));
+            } finally {
+                layers.clear();
+                layers.addAll(saved);
+            }
+        });
+        return renderFixture(bridge,directory,name,state.get(),null);
+    }
+
+    static JSONObject renderFixture(YyTreeBridge bridge,Path directory,String name,ReplayState state,JSONObject checks) throws Exception {
         Path pngPath=directory.resolve("java-"+name+".png");
-        bridge.renderPng(scene.toJSONString(),pngPath.toString());
+        bridge.renderPng(state.snapshot(),pngPath.toString());
         JSONObject entry=new JSONObject(true);
         entry.put("name",name);
-        entry.put("code",FreeShapes.code(copied));
-        entry.put("layers",copied);
-        entry.put("java_snapshot_png",pngPath.toString().replace('\\','/'));
+        entry.put("code",FreeShapes.code(state.layers()));
+        entry.put("layers",state.layers());
+        entry.put("java_snapshot_png",pngPath.toAbsolutePath().normalize().toString().replace('\\','/'));
         if(checks!=null)entry.put("checks",checks);
         return entry;
     }
@@ -112,8 +136,9 @@ public final class FreeShapeEditorTest {
         // 2) Retained Snap To Point arrow anchored onto tree node 0
         // 3) Retained Z-order reorder on two opaque overlapping shapes with observable pixel flip
         AtomicReference<List<JSONObject>> savedNine=new AtomicReference<>();
-        AtomicReference<List<JSONObject>> beforeReorder=new AtomicReference<>();
-        AtomicReference<List<JSONObject>> afterReorder=new AtomicReference<>();
+        AtomicReference<ReplayState> beforeReorder=new AtomicReference<>();
+        AtomicReference<ReplayState> afterReorder=new AtomicReference<>();
+        AtomicReference<ReplayState> empty=new AtomicReference<>();
         AtomicReference<JSONObject> mainChecks=new AtomicReference<>();
         AtomicReference<JSONObject> beforeChecks=new AtomicReference<>();
         SwingUtilities.invokeAndWait(()->{
@@ -146,7 +171,7 @@ public final class FreeShapeEditorTest {
             e.add(redRect);g.mode(e.layers.getLast(),"pixel");
             int rectIndex=e.layers.size()-1;
             e.add(blueEllipse);g.mode(e.layers.getLast(),"percent");
-            beforeReorder.set(e.layers.stream().map(FreeShapes::copy).toList());
+            beforeReorder.set(replayState(p));
 
             JSONObject bCheck=new JSONObject(true);
             bCheck.put("zorder_probe",JSON.parseObject("{\"x\":580,\"y\":465,\"expected_rgb\":[32,64,224]}"));
@@ -156,7 +181,7 @@ public final class FreeShapeEditorTest {
             e.selected=rectIndex;
             e.reorder(1);
             require(e.layers.get(rectIndex+1).getString("type").equals("rectangle"),"Retained Forward reorder failed");
-            afterReorder.set(e.layers.stream().map(FreeShapes::copy).toList());
+            afterReorder.set(replayState(p));
 
             JSONObject mCheck=new JSONObject(true);
             mCheck.put("modes_expected",JSON.parseArray("[\"relative\",\"percent\",\"pixel\"]"));
@@ -169,20 +194,26 @@ public final class FreeShapeEditorTest {
             mCheck.put("zorder_probe",JSON.parseObject("{\"x\":580,\"y\":465,\"expected_rgb\":[224,32,32],\"control_name\":\"zorder_before_reorder\",\"control_rgb\":[32,64,224]}"));
             mainChecks.set(mCheck);
 
+            while (!e.layers.isEmpty()) {
+                e.selected=e.layers.size()-1;
+                e.delete();
+            }
+            empty.set(replayState(p));
+
             // Restore the original 9 layers so optional GUI window() checks stay unchanged.
             e.layers.clear();e.layers.addAll(savedNine.get());e.selected=0;e.close();
         });
 
-        fixtures.add(renderFixture(bridge,p,directory,"nine_shapes_modes_snap_zorder",afterReorder.get(),mainChecks.get()));
-        fixtures.add(renderFixture(bridge,p,directory,"zorder_before_reorder",beforeReorder.get(),beforeChecks.get()));
+        fixtures.add(renderFixture(bridge,directory,"nine_shapes_modes_snap_zorder",afterReorder.get(),mainChecks.get()));
+        fixtures.add(renderFixture(bridge,directory,"zorder_before_reorder",beforeReorder.get(),beforeChecks.get()));
 
         // Empty-list state ("# No free shapes")
-        String emptyCode=FreeShapes.code(List.of());
+        String emptyCode=FreeShapes.code(empty.get().layers());
         require(emptyCode.equals("# No free shapes"),"Empty list code mismatch: "+emptyCode);
         JSONObject emptyCheck=new JSONObject(true);
         emptyCheck.put("empty_list",true);
         emptyCheck.put("expected_code","# No free shapes");
-        fixtures.add(renderFixture(bridge,p,directory,"empty_list",List.of(),emptyCheck));
+        fixtures.add(renderFixture(bridge,directory,"empty_list",empty.get(),emptyCheck));
 
         // Heatmap edge-case scenarios
         Object[][] heatCases={
@@ -191,19 +222,19 @@ public final class FreeShapeEditorTest {
             {"heatmap_extreme_limits",heatmap("-1e308\t0\t1e308\nNA\t-9e307\t9e307","[\"#01234520\",\"#89ABCDEF\",\"#FEDCBA88\"]","[-1e308,1e308]")}
         };
         for(Object[] hc:heatCases){
-            fixtures.add(renderFixture(bridge,p,directory,(String)hc[0],List.of((JSONObject)hc[1]),null));
+            fixtures.add(renderHeatmapFixture(bridge,p,directory,(String)hc[0],(JSONObject)hc[1]));
         }
         for(int stops:new int[]{2,3,4,6,7,8,9,16,256}){
             JSONArray colors=new JSONArray();for(int i=0;i<stops;i++)colors.add(String.format(java.util.Locale.ROOT,"#%02X%02X%02X%02X",(i*71+13)%256,(i*19+47)%256,(i*53+89)%256,(i*31+11)%256));
             List<String> values=new ArrayList<>();for(int i=0;i<256;i++)values.add(Integer.toString(i));
             JSONObject heat=heatmap(String.join("\t",values),colors.toJSONString(),"[0,255]");
-            fixtures.add(renderFixture(bridge,p,directory,"heatmap_stops_"+stops,List.of(heat),null));
+            fixtures.add(renderHeatmapFixture(bridge,p,directory,"heatmap_stops_"+stops,heat));
         }
         List<String> ramp=new ArrayList<>();for(int i=0;i<256;i++)ramp.add(Integer.toString(i));
-        fixtures.add(renderFixture(bridge,p,directory,"heatmap_rgba_ramp",List.of(
-            heatmap(String.join("\t",ramp),"[\"#01234520\",\"#DE781293\",\"#89ABCDEF\",\"#3210FEDC\",\"#FEDCBA88\"]","[0,255]")),null));
-        fixtures.add(renderFixture(bridge,p,directory,"heatmap_single_na",List.of(
-            heatmap("NA","[\"#12345678\"]",null)),null));
+        fixtures.add(renderHeatmapFixture(bridge,p,directory,"heatmap_rgba_ramp",
+            heatmap(String.join("\t",ramp),"[\"#01234520\",\"#DE781293\",\"#89ABCDEF\",\"#3210FEDC\",\"#FEDCBA88\"]","[0,255]")));
+        fixtures.add(renderHeatmapFixture(bridge,p,directory,"heatmap_single_na",
+            heatmap("NA","[\"#12345678\"]",null)));
 
         Files.writeString(directory.resolve("roundtrip.json"),JSON.toJSONString(fixtures,com.alibaba.fastjson.serializer.SerializerFeature.DisableCircularReferenceDetect),StandardCharsets.UTF_8);
 

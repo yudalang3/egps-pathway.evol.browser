@@ -1,5 +1,5 @@
 param(
-    [string]$Rscript = 'C:\R_envs\R-4.5.2\bin\Rscript.exe',
+    [string]$Rscript = $(if ($env:R_HOME) { Join-Path $env:R_HOME 'bin\Rscript.exe' } else { 'Rscript' }),
     [switch]$Smoke
 )
 $ErrorActionPreference = 'Stop'

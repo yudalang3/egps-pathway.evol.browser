@@ -1,5 +1,6 @@
 args <- commandArgs(trailingOnly = TRUE)
-.libPaths(c(normalizePath("temp/yytree-library", winslash = "/"), .libPaths()))
+.libPaths(c(normalizePath(Sys.getenv("YYTREE_VALIDATION_LIBRARY", "temp/yytree-library"),
+                          winslash = "/"), .libPaths()))
 Sys.setenv(YYTREE_EXAMPLES_NO_GUI = "1")
 if (length(args)) Sys.setenv(EGPS_HOME = args[1])
 library(yytree)
@@ -33,7 +34,7 @@ for (file in files) {
 }
 stopifnot(all(getNamespaceExports("yytree") %in% symbols))
 cat("All 29 bilingual pairs parsed and matched; all public functions covered.\n")
-output <- file.path(getwd(), "temp", "yytree-examples")
+output <- file.path(Sys.getenv("YYTREE_VALIDATION_WORK", "temp"), "yytree-examples")
 dir.create(output, recursive = TRUE, showWarnings = FALSE)
 results <- list()
 for (file in files) {
@@ -57,7 +58,8 @@ for (file in files) {
   cat(basename(file), ":", length(plots), "plot(s) passed\n")
 }
 stopifnot(length(files) == 29L)
-dir.create("logs", showWarnings = FALSE)
-jsonlite::write_json(results, "logs/yytree-examples.json", auto_unbox = TRUE, pretty = TRUE)
+logs <- Sys.getenv("YYTREE_VALIDATION_REPORTS", "logs")
+dir.create(logs, showWarnings = FALSE)
+jsonlite::write_json(results, file.path(logs, "yytree-examples.json"), auto_unbox = TRUE, pretty = TRUE)
 cat("All 29 English examples passed;", sum(vapply(results, function(x) x$plots, 0L)), "plots rendered.\n")
 

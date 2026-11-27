@@ -58,24 +58,27 @@ public final class PdfExportTest {
 
         PdfExport.ResolvedMapper mapper = PdfExport.buildMapper(dirs);
         require(!mapper.delegate.getMapper().isEmpty(), "Recursive font scan registered zero TrueType fonts");
-        require(mapper.latinFallbackName != null || mapper.cjkFallbackName != null,
-            "Expected at least one embeddable TrueType fallback font");
+        require(mapper.cjkFallbackName != null,
+            "Install an embeddable TrueType CJK font or set YYTREE_FONT_DIR");
 
         Path tempRoot = Files.createTempDirectory("yytree-pdf-font-test-");
         Path nested = Files.createDirectories(tempRoot.resolve("sub").resolve("deep"));
         String prevProp = System.getProperty("yytree.font.dir");
         try {
-            String sampleFontPath = mapper.delegate.getMapper().values().iterator().next().fontName;
-            int comma = sampleFontPath.indexOf(',');
+            String sampleFontPath = mapper.delegate.getMapper().get(mapper.cjkFallbackName).fontName;
+            int comma = sampleFontPath.lastIndexOf(',');
             Path sourceFont = Path.of(comma >= 0 ? sampleFontPath.substring(0, comma) : sampleFontPath);
             if (Files.isRegularFile(sourceFont)) {
-                Files.copy(sourceFont, nested.resolve(sourceFont.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                Path preferred = Files.copy(sourceFont, nested.resolve(sourceFont.getFileName()));
+                Path otherRoot = Files.createDirectory(tempRoot.resolve("other"));
+                Files.copy(sourceFont, otherRoot.resolve(sourceFont.getFileName()));
                 System.setProperty("yytree.font.dir", tempRoot.toString());
                 require(PdfExport.fontDirectories().getFirst().equals(tempRoot.toAbsolutePath().normalize()),
                     "yytree.font.dir was not placed first in fontDirectories()");
-                PdfExport.ResolvedMapper nestedMapper = PdfExport.buildMapper(List.of(tempRoot));
-                require(!nestedMapper.delegate.getMapper().isEmpty(),
-                    "Recursive scan failed to discover TrueType font in nested subdirectory");
+                PdfExport.ResolvedMapper nestedMapper = PdfExport.buildMapper(List.of(nested.getParent(), otherRoot));
+                String selected = nestedMapper.delegate.getMapper().get(mapper.cjkFallbackName).fontName;
+                require(selected.equals(preferred.toString()) || selected.startsWith(preferred + ","),
+                    "Same-name font in lower priority directory displaced " + preferred + ": " + selected);
             }
 
             Path pdfPath = tempRoot.resolve("unicode-fallback.pdf");
@@ -96,10 +99,9 @@ public final class PdfExportTest {
                         g.drawString("Physical Latin", 20, 80);
                         g.setFont(new Font("NonExistentCrossPlatformFont", Font.BOLD, 12));
                         g.drawString("Unmapped Bold Fallback", 20, 160);
-                        if (mapper.cjkBaseFont != null) {
-                            g.setFont(new Font("Arial", Font.PLAIN, 14));
-                            g.drawString("Mixed 中文 fallback", 20, 120);
-                        }
+                        g.setFont(new Font("Arial", Font.PLAIN, 14).deriveFont(14.5f));
+                        g.drawString("Mixed 中文 fallback", 20, 120);
+                        g.drawString("A\u05D0中B", 20, 140);
                     } finally { g.dispose(); }
                 }
             };
@@ -119,10 +121,18 @@ public final class PdfExportTest {
                 require(compact.contains("LogicalASCII"), "Missing logical ASCII text in PDF: " + extracted);
                 require(compact.contains("PhysicalLatin"), "Missing physical Latin text in PDF: " + extracted);
                 require(compact.contains("UnmappedBoldFallback"), "Missing unmapped bold fallback text in PDF: " + extracted);
-                if (mapper.cjkBaseFont != null) {
-                    require(compact.contains("Mixed中文fallback"),
-                        "Missing CJK fallback text under physical Latin font in PDF: " + extracted);
-                }
+                require(compact.contains("Mixed中文fallback"),
+                    "Missing CJK fallback text under physical Latin font in PDF: " + extracted);
+                require(compact.contains("A\u05D0中B"), "Lost mixed-script glyphs: " + extracted);
+            }
+            byte[] savedPdf = Files.readAllBytes(pdfPath);
+            try {
+                PdfExport.save(canvas, pdfPath.toFile(), List.of());
+                throw new AssertionError("Expected PDF export with no embeddable fonts to fail");
+            } catch (IllegalArgumentException expected) {
+                require(expected.getMessage().contains("U+004C"), "Missing glyph diagnostic: " + expected);
+                require(java.util.Arrays.equals(savedPdf, Files.readAllBytes(pdfPath)),
+                    "Failed export replaced existing PDF");
             }
         } finally {
             if (prevProp == null) System.clearProperty("yytree.font.dir");

@@ -12,8 +12,9 @@
 #       * mean absolute RGB difference <= 1e-4, max per-channel pixel diff <= 2 (expected 0)
 #       * Z-order overlap probe pixel matches expected top-layer color and flips vs control
 
-GEOM_TOL <- 1e-12
-SNAP_TOL <- 1e-9
+source("rPackage/tests/testthat/helper-free-shape-replay.R")
+GEOM_TOL <- replay_geometry_tol
+SNAP_TOL <- replay_snap_tol
 PIXEL_MEAN_TOL <- 1e-4
 PIXEL_MAX_TOL <- 2L
 
@@ -31,12 +32,19 @@ python_bin <- if (length(args) >= 3L && nzchar(args[3])) args[3] else {
 fixture_file <- if (length(args) >= 4L && nzchar(args[4])) args[4] else "temp/yytree-free-shapes/roundtrip.json"
 report_prefix <- if (length(args) >= 5L && nzchar(args[5])) args[5] else "logs/yytree-free-shapes-replay"
 
-if (!file.exists(fixture_file)) stop("Replay fixture file not found: ", fixture_file, call. = FALSE)
+json_path <- paste0(report_prefix, ".json")
+log_path <- paste0(report_prefix, ".log")
+unlink(c(json_path, log_path))
+fixtures <- jsonlite::fromJSON(fixture_file, simplifyVector = FALSE)
+fixture_names <- verify_replay_manifest(fixtures)
+java_audit <- verify_replay_evidence(fixtures, file.path(dirname(fixture_file), "java-audit.json"))
 if (nzchar(lib_dir)) .libPaths(c(normalizePath(lib_dir, winslash = "/"), .libPaths()))
 
 rscript_bin <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
-out_dir <- normalizePath("temp/yytree-free-shapes/replay", winslash = "/", mustWork = FALSE)
-dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create("temp", showWarnings = FALSE)
+out_dir <- tempfile("yytree-replay-", tmpdir = "temp")
+dir.create(out_dir)
+out_dir <- normalizePath(out_dir, winslash = "/")
 dir.create(dirname(report_prefix), recursive = TRUE, showWarnings = FALSE)
 
 # Build a clean-session child worker script that runs ALL scenarios in a fresh Rscript --vanilla
@@ -96,43 +104,8 @@ if (res$status != 0L) {
   stop("Clean-session R replay worker failed (exit ", res$status, "):\n", res$stdout, "\n", res$stderr, call. = FALSE)
 }
 
-fixtures <- jsonlite::fromJSON(fixture_file, simplifyVector = FALSE)
 worker_out <- jsonlite::fromJSON(file.path(out_dir, "worker-output.json"), simplifyVector = FALSE)
-stopifnot(length(worker_out$scenarios) == length(fixtures))
-
-to_logical_x <- function(layer, val) {
-  switch(layer$mode, relative = val * 1000, percent = val * 10, pixel = val, stop("Unknown mode: ", layer$mode))
-}
-to_logical_y <- function(layer, val) {
-  switch(layer$mode, relative = val * 800, percent = val * 8, pixel = val, stop("Unknown mode: ", layer$mode))
-}
-
-verify_layers <- function(actual, expected, name) {
-  if (length(actual) != length(expected))
-    stop(name, ": layer count mismatch (", length(actual), " vs ", length(expected), ")")
-  for (i in seq_along(actual)) {
-    exp_i <- expected[[i]]
-    act_i <- actual[[i]]
-    if (!identical(act_i$type, exp_i$type))
-      stop(name, ": layer ", i, " type/Z-order mismatch (", act_i$type, " vs ", exp_i$type, ")")
-    for (key in names(exp_i)) {
-      if (key %in% c("source", "line_color", "fill_color") && is.null(exp_i[[key]])) next
-      if (is.null(exp_i[[key]]) && !key %in% names(act_i)) next
-      if (key == "cells") {
-        if (!identical(act_i[[key]], exp_i[[key]]))
-          stop(name, ": layer ", i, " heatmap cells mismatch")
-      } else if (key == "source") {
-        for (field in c("matrix", "colors", "limits")) {
-          cmp <- all.equal(act_i$source[[field]], exp_i$source[[field]], tolerance = GEOM_TOL, check.attributes = FALSE)
-          if (!isTRUE(cmp)) stop(name, ": layer ", i, " heatmap source$", field, " mismatch: ", paste(cmp, collapse = "; "))
-        }
-      } else {
-        cmp <- all.equal(act_i[[key]], exp_i[[key]], tolerance = GEOM_TOL, check.attributes = FALSE)
-        if (!isTRUE(cmp)) stop(name, ": layer ", i, " (", exp_i$type, ") field ", key, ": ", paste(cmp, collapse = "; "))
-      }
-    }
-  }
-}
+stopifnot(identical(vapply(worker_out$scenarios, function(sc) sc$name, ""), fixture_names))
 
 scenario_reports <- list()
 probe_colors <- list()
@@ -142,37 +115,8 @@ for (idx in seq_along(fixtures)) {
   sc <- worker_out$scenarios[[idx]]
   name <- sc$name
   actual_layers <- sc$actual_layers
-  expected_layers <- fx$layers
-
-  # Layer 2: Object & JSON geometry/order/snap/mode verification
-  verify_layers(actual_layers, expected_layers, name)
-
+  snap_err <- verify_replay_layers(actual_layers, fx)
   checks <- fx$checks
-  snap_err <- NULL
-  if (!is.null(checks$modes_expected)) {
-    present_modes <- unique(vapply(actual_layers, function(l) l$mode, ""))
-    if (!all(unlist(checks$modes_expected) %in% present_modes))
-      stop(name, ": missing coordinate modes; present=", paste(present_modes, collapse = ","))
-  }
-  if (!is.null(checks$shape_types_expected)) {
-    present_types <- unique(vapply(actual_layers, function(l) l$type, ""))
-    if (!all(unlist(checks$shape_types_expected) %in% present_types))
-      stop(name, ": missing shape types; present=", paste(present_types, collapse = ","))
-  }
-  if (!is.null(checks$snap_check)) {
-    sc_info <- checks$snap_check
-    layer <- actual_layers[[as.integer(sc_info$layer_index)]]
-    ax <- to_logical_x(layer, layer[[sc_info$x_field]])
-    ay <- to_logical_y(layer, layer[[sc_info$y_field]])
-    dx <- abs(ax - sc_info$expected_x)
-    dy <- abs(ay - sc_info$expected_y)
-    snap_err <- list(dx = dx, dy = dy)
-    if (dx > SNAP_TOL || dy > SNAP_TOL)
-      stop(name, ": snapped endpoint error exceeded ", SNAP_TOL, " (dx=", dx, ", dy=", dy, ")")
-  }
-  if (isTRUE(checks$empty_list)) {
-    stopifnot(length(actual_layers) == 0L, identical(trimws(fx$code), "# No free shapes"))
-  }
 
   # Layer 3: Rendered PNG pixel comparison vs Java exportSnapshot() reference PNG
   ref_png <- fx$java_snapshot_png
@@ -211,18 +155,15 @@ for (idx in seq_along(fixtures)) {
   )
 }
 
-# Confirm Z-order flip between reordered main scene and pre-reorder control scene.
-if ("nine_shapes_modes_snap_zorder" %in% names(probe_colors) && "zorder_before_reorder" %in% names(probe_colors)) {
-  stopifnot(!identical(probe_colors$nine_shapes_modes_snap_zorder, probe_colors$zorder_before_reorder))
-}
+stopifnot(identical(probe_colors[[replay_names[1L]]], c(224L, 32L, 32L)),
+          identical(probe_colors$zorder_before_reorder, c(32L, 64L, 224L)))
 
-java_audit_path <- file.path(dirname(fixture_file), "java-audit.json")
-java_audit <- if (file.exists(java_audit_path)) jsonlite::fromJSON(java_audit_path, simplifyVector = TRUE) else NULL
-git_commit <- tryCatch(trimws(processx::run("git", c("rev-parse", "--short", "HEAD"))$stdout), error = function(e) "unknown")
+git_info <- function(args) tryCatch(trimws(processx::run("git", args)$stdout), error = function(e) NA_character_)
 
 report <- list(
   timestamp = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"),
-  git_commit = git_commit,
+  git_commit = git_info(c("rev-parse", "HEAD")),
+  working_tree_dirty = nzchar(git_info(c("status", "--porcelain")), keepNA = TRUE),
   os = worker_out$os,
   r_version = worker_out$r_version,
   java_version = worker_out$java_version,
@@ -239,8 +180,6 @@ report <- list(
   scenarios = scenario_reports
 )
 
-json_path <- paste0(report_prefix, ".json")
-log_path <- paste0(report_prefix, ".log")
 jsonlite::write_json(report, json_path, auto_unbox = TRUE, pretty = TRUE, null = "null")
 
 lines <- c(

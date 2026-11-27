@@ -53,7 +53,7 @@ def check_pdf(root: Path, index: int, pdftoppm_bin: str | None, require_pixels: 
     assert counts["path"] > 0 and counts["text"] > 0, (pdf_path, counts)
     extracted = page.extract_text() or ""
     assert "test 中文" in extracted, (pdf_path, "missing 'test 中文'", extracted[:200])
-    assert "中文" in extracted and "English" in extracted, (pdf_path, "missing leaf labels")
+    assert extracted.count("中文") >= 2 and "English" in extracted, (pdf_path, "missing leaf labels")
 
     pixel_error = None
     if pdftoppm_bin:
@@ -114,6 +114,15 @@ def main():
     root = Path(args.dir)
     pdftoppm_bin = args.pdftoppm or shutil.which("pdftoppm")
     summary = {"dir": str(root), "pdftoppm": pdftoppm_bin, "cases": {}}
+    mixed = PdfReader(root / "mixed-script.pdf")
+    page = mixed.pages[0]
+    inspect_pdf_stream(page.get_contents(), page["/Resources"], mixed, set())
+    # Use decoded text runs so the reader's bidi aggregation cannot hide an LTR run.
+    text_runs = []
+    page.extract_text(visitor_text=lambda text, *_: text_runs.append(text))
+    extracted = "".join("".join(text_runs).split())
+    assert "Aא中B" in extracted and "中文" in extracted, ("mixed-script.pdf", extracted)
+    summary["mixed_script_text_passed"] = True
     for i in range(1, 11):
         pdf_res = check_pdf(root, i, pdftoppm_bin, args.require_pdf_pixels)
         svg_res = check_svg(root, i)

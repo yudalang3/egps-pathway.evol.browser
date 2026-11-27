@@ -1,6 +1,7 @@
 # Run against the installed package; workers also verify R exit/crash cleanup.
 args <- commandArgs(trailingOnly = TRUE)
-.libPaths(c(normalizePath("temp/yytree-library", winslash = "/"), .libPaths()))
+.libPaths(c(normalizePath(Sys.getenv("YYTREE_VALIDATION_LIBRARY", "temp/yytree-library"),
+                          winslash = "/"), .libPaths()))
 library(yytree)
 
 if (startsWith(args[1], "--worker-")) {
@@ -17,9 +18,9 @@ main <- function() {
   egps <- args[1]
   gui <- "--gui" %in% args
   on.exit(quit_yytree(), add = TRUE)
-  output <- file.path(getwd(), "temp", "yytree-lifecycle")
+  output <- file.path(Sys.getenv("YYTREE_VALIDATION_WORK", "temp"), "yytree-lifecycle")
   dir.create(output, recursive = TRUE, showWarnings = FALSE)
-  logs <- file.path(getwd(), "logs")
+  logs <- Sys.getenv("YYTREE_VALIDATION_REPORTS", "logs")
   dir.create(logs, showWarnings = FALSE)
   failure <- function(code, pattern) {
     message <- tryCatch({ force(code); stop("Expected failure was not raised.") }, error = conditionMessage)
@@ -72,11 +73,12 @@ main <- function() {
   unicode_home <- file.path(output, "\u4e2d\u6587 eGPS")
   dependencies <- file.path(unicode_home, "dependency-egps")
   dir.create(dependencies, recursive = TRUE, showWarnings = FALSE)
-  stopifnot(all(file.copy(list.files(file.path(egps, "dependency-egps"), "\\.jar$", full.names = TRUE), dependencies, overwrite = TRUE)))
+  stopifnot(all(file.copy(list.files(file.path(configuration$root, "dependency-egps"), "\\.jar$", full.names = TRUE),
+                          dependencies, overwrite = TRUE)))
   previous_java <- Sys.getenv("JAVA_HOME", unset = NA_character_)
   on.exit(if (is.na(previous_java)) Sys.unsetenv("JAVA_HOME") else Sys.setenv(JAVA_HOME = previous_java), add = TRUE)
   Sys.setenv(JAVA_HOME = configuration$java)
-  writeLines(c(readLines(file.path(egps, "eGPS2.args"), warn = FALSE),
+  writeLines(c(readLines(file.path(configuration$root, "eGPS2.args"), warn = FALSE),
     "-Xmxinvalid", "-Xssinvalid", "-XX:MaxHeapSize=1", "-XX:ThreadStackSize=1"),
     file.path(unicode_home, "eGPS2.args"))
   unicode_config <- config_yytree(unicode_home)
@@ -142,9 +144,8 @@ main <- function() {
       stopifnot(!running(java))
     }, finally = worker$kill())
   }
-  dir.create("logs", showWarnings = FALSE)
   jsonlite::write_json(list(passed = TRUE, gui = gui, large_request_bytes = nchar(payload, type = "bytes")),
-    "logs/yytree-lifecycle.json", auto_unbox = TRUE, pretty = TRUE)
+    file.path(logs, "yytree-lifecycle.json"), auto_unbox = TRUE, pretty = TRUE)
   cat("Shared JVM, dispose/reopen, quit/config, restart, crash recovery, UTF-8, large messages and R exit cleanup passed.\n")
 }
 main()

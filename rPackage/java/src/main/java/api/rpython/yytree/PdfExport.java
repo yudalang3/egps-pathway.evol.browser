@@ -6,8 +6,6 @@ import com.itextpdf.text.pdf.BaseFont;
 import com.itextpdf.text.pdf.DefaultFontMapper;
 import com.itextpdf.text.pdf.FontMapper;
 import com.itextpdf.text.pdf.PdfWriter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.swing.JComponent;
 import java.awt.*;
@@ -30,8 +28,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** The existing iText exporter with cross-platform recursive TrueType font discovery and Unicode/CJK fallback. */
 final class PdfExport {
-    private static final Logger LOG = LoggerFactory.getLogger(PdfExport.class);
-    private static final String CJK_FALLBACK_FONT_NAME = "__yytree_pdf_cjk_fallback__";
     private static final int MAX_FONT_SCAN_DEPTH = 6;
 
     private static final String[] PREFERRED_CJK_FONTS = {
@@ -106,6 +102,7 @@ final class PdfExport {
         DefaultFontMapper mapper = new DefaultFontMapper();
         for (Path dir : directories) {
             if (!Files.isDirectory(dir)) continue;
+            var files = new ArrayList<Path>();
             try {
                 Files.walkFileTree(dir, EnumSet.of(FileVisitOption.FOLLOW_LINKS), MAX_FONT_SCAN_DEPTH,
                     new SimpleFileVisitor<>() {
@@ -113,7 +110,7 @@ final class PdfExport {
                             if (attrs.isRegularFile()) {
                                 String lower = file.getFileName().toString().toLowerCase(Locale.ROOT);
                                 if (lower.endsWith(".ttf") || lower.endsWith(".otf") || lower.endsWith(".ttc")) {
-                                    try { mapper.insertFile(file.toFile()); } catch (Throwable ignored) { }
+                                    files.add(file);
                                 }
                             }
                             return FileVisitResult.CONTINUE;
@@ -123,11 +120,20 @@ final class PdfExport {
                         }
                     });
             } catch (IOException ignored) { }
-        }
-
-        for (DefaultFontMapper.BaseFontParameters parameters : mapper.getMapper().values()) {
-            parameters.encoding = BaseFont.IDENTITY_H;
-            parameters.embedded = true;
+            Collections.sort(files);
+            for (Path file : files) {
+                var candidate = new DefaultFontMapper();
+                try {
+                    candidate.insertFile(file.toFile());
+                    candidate.getMapper().forEach((key, params) -> {
+                        params.encoding = BaseFont.IDENTITY_H;
+                        params.embedded = true;
+                        mapper.getMapper().merge(key, params, (first, later) ->
+                            createBaseFont(first) == null && createBaseFont(later) != null ? later : first);
+                    });
+                    candidate.getAliases().forEach(mapper.getAliases()::putIfAbsent);
+                } catch (RuntimeException ignored) { }
+            }
         }
 
         Map<String, BaseFont> verifiedCache = new HashMap<>();
@@ -167,7 +173,8 @@ final class PdfExport {
 
         BaseFont cjkBaseFont = cjkFallbackName == null ? null : loadBaseFont(mapper, cjkFallbackName, verifiedCache);
         BaseFont defaultBaseFont = logicalFallback == null ? null : loadBaseFont(mapper, logicalFallback, verifiedCache);
-        return new ResolvedMapper(mapper, cjkFallbackName, latinFallbackName, cjkBaseFont, defaultBaseFont);
+        return new ResolvedMapper(mapper, cjkFallbackName, latinFallbackName, cjkBaseFont, defaultBaseFont,
+                                  verifiedCache);
     }
 
     private static String findFallback(DefaultFontMapper mapper, String[] candidates, int sampleCodePoint,
@@ -183,14 +190,17 @@ final class PdfExport {
     private static BaseFont loadBaseFont(DefaultFontMapper mapper, String key, Map<String, BaseFont> cache) {
         if (cache.containsKey(key)) return cache.get(key);
         DefaultFontMapper.BaseFontParameters params = mapper.getMapper().get(key);
+        BaseFont font = createBaseFont(params);
+        cache.put(key, font);
+        return font;
+    }
+
+    private static BaseFont createBaseFont(DefaultFontMapper.BaseFontParameters params) {
         if (params == null) return null;
         try {
-            BaseFont bf = BaseFont.createFont(params.fontName, params.encoding, params.embedded, params.cached,
+            return BaseFont.createFont(params.fontName, params.encoding, params.embedded, params.cached,
                 params.ttfAfm, params.pfb);
-            cache.put(key, bf);
-            return bf;
-        } catch (Throwable ignored) {
-            cache.put(key, null);
+        } catch (Exception ignored) {
             return null;
         }
     }
@@ -206,8 +216,19 @@ final class PdfExport {
 
     static void save(JComponent component, File file, List<Path> directories) throws Exception {
         ResolvedMapper resolved = buildMapper(directories);
+        Path target = file.toPath().toAbsolutePath();
+        Path temporary = Files.createTempFile(target.getParent(), ".yytree-", ".pdf");
+        try {
+            write(component, temporary, resolved);
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static void write(JComponent component, Path file, ResolvedMapper resolved) throws Exception {
         int width = component.getWidth(), height = component.getHeight();
-        try (var stream = Files.newOutputStream(file.toPath())) {
+        try (var stream = Files.newOutputStream(file)) {
             Document document = new Document(new Rectangle(width, height));
             PdfWriter writer = PdfWriter.getInstance(document, stream);
             document.open();
@@ -218,7 +239,12 @@ final class PdfExport {
                 Graphics2D graphics = new GlyphFallbackGraphics2D(raw, resolved);
                 try { component.print(graphics); } finally { graphics.dispose(); }
                 content.addTemplate(template, 0, 0);
-            } finally { document.close(); }
+            } catch (RuntimeException | Error failure) {
+                try { document.close(); }
+                catch (RuntimeException closeFailure) { failure.addSuppressed(closeFailure); }
+                throw failure;
+            }
+            document.close();
         }
     }
 
@@ -229,52 +255,48 @@ final class PdfExport {
         final BaseFont cjkBaseFont;
         final BaseFont defaultBaseFont;
         private final Map<String, BaseFont> awtFontCache = new ConcurrentHashMap<>();
-        private volatile boolean warnedMissingCjk;
+        private final Map<String, BaseFont> verifiedFonts;
+        private final Map<String, Font> physicalFonts = new HashMap<>();
+        private final List<String> fallbackKeys;
 
         ResolvedMapper(DefaultFontMapper delegate, String cjkFallbackName, String latinFallbackName,
-                       BaseFont cjkBaseFont, BaseFont defaultBaseFont) {
+                       BaseFont cjkBaseFont, BaseFont defaultBaseFont, Map<String, BaseFont> verifiedFonts) {
             this.delegate = delegate;
             this.cjkFallbackName = cjkFallbackName;
             this.latinFallbackName = latinFallbackName;
             this.cjkBaseFont = cjkBaseFont;
             this.defaultBaseFont = defaultBaseFont;
-        }
-
-        private BaseFont createFromParams(DefaultFontMapper.BaseFontParameters params) {
-            if (params == null) return null;
-            try {
-                return BaseFont.createFont(params.fontName, params.encoding, params.embedded,
-                    params.cached, params.ttfAfm, params.pfb);
-            } catch (Throwable ignored) {
-                return null;
-            }
+            this.verifiedFonts = verifiedFonts;
+            var ordered = new LinkedHashSet<String>();
+            if (cjkFallbackName != null) ordered.add(cjkFallbackName);
+            if (latinFallbackName != null) ordered.add(latinFallbackName);
+            ordered.addAll(new TreeSet<>(delegate.getMapper().keySet()));
+            fallbackKeys = List.copyOf(ordered);
         }
 
         private BaseFont lookupMapped(Font font) {
             String[] keys;
             String family = font.getFamily();
             if (font.isBold() && font.isItalic()) {
-                keys = new String[]{font.getFontName(), family + " Bold Italic", family + " Bold", family, font.getName()};
+                keys = new String[]{font.getFontName(), family + " Bold Italic", family + " Bold", font.getName(), family};
             } else if (font.isBold()) {
-                keys = new String[]{font.getFontName(), family + " Bold", family, font.getName()};
+                keys = new String[]{font.getFontName(), family + " Bold", font.getName(), family};
             } else if (font.isItalic()) {
-                keys = new String[]{font.getFontName(), family + " Italic", family, font.getName()};
+                keys = new String[]{font.getFontName(), family + " Italic", font.getName(), family};
             } else {
-                keys = new String[]{font.getFontName(), family, font.getName()};
+                keys = new String[]{font.getFontName(), font.getName(), family};
             }
             for (String key : keys) {
                 if (key == null || key.isEmpty()) continue;
                 DefaultFontMapper.BaseFontParameters params = delegate.getBaseFontParameters(key);
-                BaseFont bf = createFromParams(params);
+                BaseFont bf = createBaseFont(params);
                 if (bf != null) return bf;
             }
             return null;
         }
 
         @Override public BaseFont awtToPdf(Font font) {
-            if (font != null && CJK_FALLBACK_FONT_NAME.equals(font.getName()) && cjkBaseFont != null) {
-                return cjkBaseFont;
-            }
+            if (font instanceof MappedRunFont run) return run.pdfFont;
             if (font != null) {
                 BaseFont mapped = lookupMapped(font);
                 if (mapped != null) return mapped;
@@ -289,49 +311,59 @@ final class PdfExport {
             return delegate.pdfToAwt(font, size);
         }
 
-        boolean needsCjkFallback(Font font, String text) {
-            if (text == null || text.isEmpty()) return false;
-            BaseFont current = resolveCached(font);
-            boolean missing = false;
-            for (int i = 0; i < text.length(); ) {
-                int cp = text.codePointAt(i);
-                i += Character.charCount(cp);
-                if (Character.isISOControl(cp)) continue;
-                if (current == null || !current.charExists(cp)) {
-                    missing = true;
-                    break;
+        Font fallbackFont(Font requested, int codePoint) {
+            for (String key : fallbackKeys) {
+                BaseFont pdfFont = loadBaseFont(delegate, key, verifiedFonts);
+                if (pdfFont == null || !pdfFont.charExists(codePoint)) continue;
+                String path = delegate.getMapper().get(key).fontName;
+                Font physical = physicalFonts.computeIfAbsent(path, ResolvedMapper::loadPhysicalFont);
+                if (physical == null) continue;
+                Font derived = physical.deriveFont(requested.getStyle(), requested.getSize2D())
+                    .deriveFont(requested.getTransform());
+                return new MappedRunFont(derived, key + "." + requested.getStyle(), pdfFont);
+            }
+            throw new IllegalArgumentException(String.format(Locale.ROOT,
+                "No embeddable PDF font covers U+%04X. Install a TrueType font or set YYTREE_FONT_DIR.", codePoint));
+        }
+
+        private static Font loadPhysicalFont(String name) {
+            try {
+                int index = name.lastIndexOf(',');
+                if (index >= 0 && name.substring(0, index).toLowerCase(Locale.ROOT).endsWith(".ttc")) {
+                    File collection = new File(name.substring(0, index));
+                    return Font.createFonts(collection)[Integer.parseInt(name.substring(index + 1))];
                 }
+                return Font.createFont(Font.TRUETYPE_FONT, new File(name));
+            } catch (IOException | FontFormatException | RuntimeException ignored) {
+                return null;
             }
-            if (!missing) return false;
-            if (cjkBaseFont != null) {
-                for (int i = 0; i < text.length(); ) {
-                    int cp = text.codePointAt(i);
-                    i += Character.charCount(cp);
-                    if (Character.isISOControl(cp)) continue;
-                    if (!cjkBaseFont.charExists(cp)) return false;
-                }
-                return true;
-            }
-            if (!warnedMissingCjk) {
-                warnedMissingCjk = true;
-                LOG.warn("PDF export encountered characters not supported by mapped TrueType fonts (for example CJK). "
-                    + "iText 5.1.3 requires TrueType (.ttf or TrueType .ttc) fonts rather than CFF .ttc collections; "
-                    + "install a TrueType CJK font (such as WenQuanYi Micro Hei/Zen Hei or NotoSansSC-Regular.ttf) "
-                    + "or set YYTREE_FONT_DIR.");
-            }
-            return false;
         }
 
         private BaseFont resolveCached(Font font) {
             if (font == null) return null;
             String key = font.getFontName() + "|" + font.getName() + "|" + font.getStyle();
             return awtFontCache.computeIfAbsent(key, k -> {
-                try { return awtToPdf(font); } catch (Throwable ignored) { return null; }
+                BaseFont mapped = lookupMapped(font);
+                return mapped == null ? defaultBaseFont : mapped;
             });
         }
     }
 
-    /** Delegates all Graphics2D calls while switching to the embedded CJK BaseFont when current font lacks glyphs. */
+    /** Supplies physical metrics and keeps iText's font-name cache distinct from the requested face. */
+    private static final class MappedRunFont extends Font {
+        final String cacheKey;
+        final BaseFont pdfFont;
+
+        MappedRunFont(Font physical, String cacheKey, BaseFont pdfFont) {
+            super(physical);
+            this.cacheKey = "__yytree_pdf_" + cacheKey;
+            this.pdfFont = pdfFont;
+        }
+
+        @Override public String getFontName() { return cacheKey; }
+        @Override public String getFontName(Locale locale) { return cacheKey; }
+    }
+
     private static final class GlyphFallbackGraphics2D extends Graphics2D {
         private final Graphics2D delegate;
         private final ResolvedMapper mapper;
@@ -341,30 +373,46 @@ final class PdfExport {
             this.mapper = mapper;
         }
 
-        private Font fallbackFontFor(Font base) {
-            Font effective = base == null ? new Font(Font.SANS_SERIF, Font.PLAIN, 12) : base;
-            return new Font(CJK_FALLBACK_FONT_NAME, effective.getStyle(), Math.max(1, effective.getSize()))
-                .deriveFont(effective.getSize2D());
-        }
-
         @Override public void drawString(String str, int x, int y) {
-            if (mapper.needsCjkFallback(delegate.getFont(), str)) {
-                Font prev = delegate.getFont();
-                delegate.setFont(fallbackFontFor(prev));
-                try { delegate.drawString(str, x, y); } finally { delegate.setFont(prev); }
-            } else {
-                delegate.drawString(str, x, y);
-            }
+            drawString(str, (float) x, (float) y);
         }
 
         @Override public void drawString(String str, float x, float y) {
-            if (mapper.needsCjkFallback(delegate.getFont(), str)) {
-                Font prev = delegate.getFont();
-                delegate.setFont(fallbackFontFor(prev));
-                try { delegate.drawString(str, x, y); } finally { delegate.setFont(prev); }
-            } else {
-                delegate.drawString(str, x, y);
+            if (str.isEmpty()) return;
+            Font requested = delegate.getFont();
+            BaseFont original = mapper.resolveCached(requested);
+            Font runFont = requested;
+            int start = 0;
+            try {
+                for (int i = 0; i < str.length(); ) {
+                    int codePoint = str.codePointAt(i);
+                    if (!Character.isISOControl(codePoint)) {
+                        Font next;
+                        if (original != null && original.charExists(codePoint)) next = requested;
+                        else if (runFont instanceof MappedRunFont run && run.pdfFont.charExists(codePoint)) next = run;
+                        else next = mapper.fallbackFont(requested, codePoint);
+                        if (!next.getFontName().equals(runFont.getFontName())) {
+                            if (i > start)
+                                x += drawRun(str.substring(start, i), runFont, original, x, y);
+                            start = i;
+                            runFont = next;
+                        }
+                    }
+                    i += Character.charCount(codePoint);
+                }
+                delegate.setFont(runFont);
+                delegate.drawString(str.substring(start), x, y);
+            } finally {
+                delegate.setFont(requested);
             }
+        }
+
+        private float drawRun(String text, Font font, BaseFont original, float x, float y) {
+            delegate.setFont(font);
+            delegate.drawString(text, x, y);
+            BaseFont pdfFont = font instanceof MappedRunFont run ? run.pdfFont : original;
+            if (text.length() == 1 && pdfFont != null) return pdfFont.getWidthPoint(text, font.getSize2D());
+            return (float) font.getStringBounds(text, delegate.getFontRenderContext()).getWidth();
         }
 
         @Override public Graphics create() { return new GlyphFallbackGraphics2D((Graphics2D) delegate.create(), mapper); }

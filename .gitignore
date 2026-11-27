@@ -23,6 +23,7 @@ bin/
 /dist/
 /nbdist/
 /.nb-gradle/
+/scripts/__pycache__/
 
 ### VS Code ###
 .vscode/

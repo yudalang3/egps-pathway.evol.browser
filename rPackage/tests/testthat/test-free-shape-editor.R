@@ -27,64 +27,39 @@ test_that("free heatmap retains reproducible source data", {
   expect_silent(.scene_json(yytree("(A:1,B:1);") + free_heatmap(0, 0, 1, 1, values)))
 })
 
-test_that("editor-generated R snippets replay 9 shapes, 3 modes, snap, Z-order, empty list, and heatmap edge cases", {
-  fixture_path <- test_path("fixtures", "free-shape-roundtrip.json")
-  expect_true(file.exists(fixture_path))
-  fixtures <- jsonlite::fromJSON(fixture_path, simplifyVector = FALSE)
-  expect_gte(length(fixtures), 6L)
-
+test_that("all 17 editor scenarios replay their layers and round-trip through RDS", {
+  fixtures <- jsonlite::fromJSON(test_path("fixtures", "free-shape-roundtrip.json"), simplifyVector = FALSE)
+  expect_length(verify_replay_manifest(fixtures), 17L)
   base_plot <- yytree("(A:1,B:2);", width = 1000, height = 800)
   base_snapshot <- serialize(base_plot, NULL)
+  rds <- tempfile(fileext = ".rds")
+  on.exit(unlink(rds))
 
-  to_logical_x <- function(layer, val) switch(layer$mode, relative = val * 1000, percent = val * 10, pixel = val)
-  to_logical_y <- function(layer, val) switch(layer$mode, relative = val * 800, percent = val * 8, pixel = val)
-
-  for (fx in fixtures) {
-    code <- trimws(fx$code)
+  for (fixture in fixtures) {
+    code <- trimws(fixture$code)
     expr <- if (identical(code, "# No free shapes")) "base_plot" else paste("base_plot", code)
     replayed <- eval(parse(text = expr))
     expect_s3_class(replayed, "yytree")
     expect_identical(serialize(base_plot, NULL), base_snapshot)
-
-    actual <- jsonlite::fromJSON(.scene_json(replayed), simplifyVector = FALSE)$layers
-    expected <- fx$layers
-    expect_length(actual, length(expected))
-
-    for (i in seq_along(actual)) {
-      exp_i <- expected[[i]]
-      act_i <- actual[[i]]
-      expect_identical(act_i$type, exp_i$type)
-      for (key in names(exp_i)) {
-        if (key %in% c("source", "line_color", "fill_color") && is.null(exp_i[[key]])) next
-        if (is.null(exp_i[[key]]) && !key %in% names(act_i)) next
-        if (key == "cells") {
-          expect_identical(act_i[[key]], exp_i[[key]])
-        } else if (key == "source") {
-          for (field in c("matrix", "colors", "limits")) {
-            expect_equal(act_i$source[[field]], exp_i$source[[field]], tolerance = 1e-12, ignore_attr = TRUE)
-          }
-        } else {
-          expect_equal(act_i[[key]], exp_i[[key]], tolerance = 1e-12, ignore_attr = TRUE)
-        }
-      }
-    }
-
-    checks <- fx$checks
-    if (!is.null(checks$modes_expected)) {
-      expect_true(all(unlist(checks$modes_expected) %in% vapply(actual, function(l) l$mode, "")))
-    }
-    if (!is.null(checks$shape_types_expected)) {
-      expect_true(all(unlist(checks$shape_types_expected) %in% vapply(actual, function(l) l$type, "")))
-    }
-    if (!is.null(checks$snap_check)) {
-      sc <- checks$snap_check
-      layer <- actual[[as.integer(sc$layer_index)]]
-      expect_lt(abs(to_logical_x(layer, layer[[sc$x_field]]) - sc$expected_x), 1e-9)
-      expect_lt(abs(to_logical_y(layer, layer[[sc$y_field]]) - sc$expected_y), 1e-9)
-    }
-    if (isTRUE(checks$empty_list)) {
-      expect_length(actual, 0L)
-      expect_identical(code, "# No free shapes")
-    }
+    saveRDS(replayed, rds)
+    scene <- .scene_json(replayed)
+    expect_identical(scene, .scene_json(readRDS(rds)))
+    actual <- jsonlite::fromJSON(scene, simplifyVector = FALSE)$layers
+    expect_error(verify_replay_layers(actual, fixture), NA)
   }
+
+  expect_error(verify_replay_manifest(list()), "17 unique")
+  expect_error(verify_replay_manifest(fixtures[-1]), "17 unique")
+  expect_error(verify_replay_manifest(c(fixtures[-1], fixtures[2])), "17 unique")
+  expect_error(verify_replay_evidence(fixtures, tempfile()), "Missing Java replay audit")
+  for (i in seq_along(fixtures)) fixtures[[i]]$java_snapshot_png <- rds
+  audit <- tempfile(fileext = ".json")
+  on.exit(unlink(audit), add = TRUE)
+  jsonlite::write_json(list(fixture_count = 17L, legacy_heatmap_rejected = TRUE,
+    unsaved_edit_isolated_from_scene = TRUE, empty_list_code = "# No free shapes"),
+    audit, auto_unbox = TRUE)
+  fixtures[[1]]$checks$zorder_probe <- NULL
+  expect_error(verify_replay_evidence(fixtures, audit), "Z-order probe")
+  expect_false(replay_equal(600 + 1e-10, 600, replay_geometry_tol))
+  expect_true(replay_equal(600 + 5e-13, 600, replay_geometry_tol))
 })

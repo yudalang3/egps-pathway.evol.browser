@@ -1,6 +1,7 @@
 # Run in a fresh R process against the installed package and actual eGPS JARs.
 args <- commandArgs(trailingOnly = TRUE)
-.libPaths(c(normalizePath("temp/yytree-library", winslash = "/"), .libPaths()))
+.libPaths(c(normalizePath(Sys.getenv("YYTREE_VALIDATION_LIBRARY", "temp/yytree-library"),
+                          winslash = "/"), .libPaths()))
 library(yytree)
 egps <- args[1]
 config <- config_yytree(egps)
@@ -8,7 +9,7 @@ pid <- yytree:::.runtime$process$get_pid()
 stopifnot(identical(config_yytree(egps), config), identical(pid, yytree:::.runtime$process$get_pid()))
 conflict <- tryCatch(config_yytree(egps, max_memory_heap = "2g"), error = conditionMessage)
 stopifnot(is.character(conflict), grepl("restart = TRUE", conflict, fixed = TRUE))
-out <- file.path(getwd(), "temp", "yytree-audit")
+out <- file.path(Sys.getenv("YYTREE_VALIDATION_WORK", "temp"), "yytree-audit")
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 results <- list()
 render <- function(y, name) {
@@ -65,6 +66,7 @@ results$runtime <- list(passed = TRUE, same_configuration_reused = TRUE, conflic
   probe = jsonlite::fromJSON(config$probe))
 results$free_coordinates <- list(passed = TRUE, primitive_count = 9, modes = c("relative", "percent", "pixel"), identical_pixels = TRUE)
 results$label_replacement <- list(passed = TRUE, identical_pixels = TRUE)
-dir.create("logs", showWarnings = FALSE)
-jsonlite::write_json(results, "logs/yytree-audit.json", auto_unbox = TRUE, pretty = TRUE)
+logs <- Sys.getenv("YYTREE_VALIDATION_REPORTS", "logs")
+dir.create(logs, showWarnings = FALSE)
+jsonlite::write_json(results, file.path(logs, "yytree-audit.json"), auto_unbox = TRUE, pretty = TRUE)
 cat("Audit passed: 55 renders; seven layouts/aspect ratios/zero lengths/label anchors; nine primitives have identical pixels in three coordinate modes; label replacement and scientific legends passed.\n")

@@ -5,11 +5,14 @@ on:
     paths:
       - 'rPackage/**'
       - 'scripts/*yytree*'
+      - 'scripts/compare_png_pixels.py'
       - '.github/workflows/yytree-cross-platform.yml'
   pull_request:
     paths:
       - 'rPackage/**'
       - 'scripts/*yytree*'
+      - 'scripts/compare_png_pixels.py'
+      - '.github/workflows/yytree-cross-platform.yml'
   workflow_dispatch:
     inputs:
       egps_windows_url:
@@ -21,7 +24,7 @@ on:
         required: false
         default: ''
       egps_macos_url:
-        description: 'Optional URL to eGPS2 macOS archive for full integration checks'
+        description: 'Optional URL to the eGPS2 macOS ARM64 ZIP with bundled JRE'
         required: false
         default: ''
 
@@ -32,10 +35,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        include:
+          - os: windows-latest
+            url_input: egps_windows_url
+            folder: eGPS_v2_windows_x64
+          - os: ubuntu-latest
+            url_input: egps_linux_url
+            folder: eGPS_v2_ubuntu_x64
+          - os: macos-15
+            url_input: egps_macos_url
+            folder: eGPS_v2_macOS_AArch64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Setup R
         uses: r-lib/actions/setup-r@v2
@@ -62,11 +78,69 @@ jobs:
       - name: Verify source archive excludes local scratch scripts and hardcoded paths
         shell: bash
         run: |
-          TARBALL="$(ls -1 temp/ci-check/yytree_*.tar.gz | head -n 1)"
-          ! tar -tzf "$TARBALL" | grep -q '/human_test/'
-          mkdir -p temp/ci-unpack
-          tar -xzf "$TARBALL" -C temp/ci-unpack
-          ! grep -rnE 'C:/Users/yudal|C:\\Users\\yudal|C:/R_envs' temp/ci-unpack
+          python scripts/test_yytree_archives.py
+          python scripts/check_yytree_archives.py temp/ci-check/yytree_*.tar.gz
+
+      - name: Record pending integration
+        if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] == ''
+        shell: bash
+        run: echo "Native integration pending for ${{ matrix.os }} (eGPS2 ZIP URL not supplied)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 25
+        if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Poppler
+        if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y poppler-utils fonts-wqy-microhei ;;
+            macOS) brew install poppler ;;
+            Windows) choco install poppler -y ;;
+          esac
+
+      - name: Run native eGPS2 integration
+        if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
+        shell: bash
+        env:
+          EGPS_URL: ${{ inputs[matrix.url_input] }}
+          EGPS_FOLDER: ${{ matrix.folder }}
+        run: |
+          mkdir -p temp/ci-egps logs/ci-native
+          export YYTREE_EGPS_ARCHIVE=temp/ci-egps/egps.zip
+          curl --fail --show-error --silent --location --proto '=https' --retry 2 "$EGPS_URL" -o "$YYTREE_EGPS_ARCHIVE"
+          unzip -q "$YYTREE_EGPS_ARCHIVE" -d temp/ci-egps
+          if [ "$RUNNER_OS" != Linux ]; then
+            curl --fail --show-error --silent --location \
+              https://deb.debian.org/debian/pool/main/f/fonts-wqy-microhei/fonts-wqy-microhei_0.2.0-beta-4_all.deb \
+              -o temp/ci-egps/fonts.deb
+            mkdir -p temp/ci-egps/fonts
+            archive_tool=tar
+            if [ "$RUNNER_OS" = Windows ]; then
+              archive_tool="$(cygpath -u "$WINDIR")/System32/tar.exe"
+            fi
+            "$archive_tool" -xf temp/ci-egps/fonts.deb -C temp/ci-egps data.tar.xz
+            "$archive_tool" -xf temp/ci-egps/data.tar.xz -C temp/ci-egps/fonts
+            export YYTREE_FONT_DIR="$(cd temp/ci-egps/fonts/usr/share/fonts && pwd -P)"
+            if [ "$RUNNER_OS" = Windows ]; then
+              export YYTREE_FONT_DIR="$(cygpath -w "$YYTREE_FONT_DIR")"
+            fi
+          fi
+          python -m pip install pillow lxml pypdf
+          archives=(temp/ci-check/yytree_*.tar.gz)
+          Rscript --vanilla scripts/validate_yytree_runtime.R "temp/ci-egps/$EGPS_FOLDER" \
+            "${archives[0]}" python pdftoppm logs/ci-native 2>&1 | tee logs/ci-native/validation.log
+
+      - name: Upload native integration evidence
+        if: always() && github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: yytree-native-${{ matrix.os }}-${{ github.sha }}
+          path: logs/ci-native/
 
       - name: Upload Rcheck log
         if: always()

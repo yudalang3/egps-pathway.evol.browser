@@ -1,4 +1,4 @@
-param([string]$R = 'C:\R_envs\R-4.5.2\bin')
+param([string]$R = $(if ($env:R_HOME) { Join-Path $env:R_HOME 'bin' } else { '' }))
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $release = Join-Path $project 'temp\yytree-help-release'
@@ -18,8 +18,8 @@ function Invoke-HelpCheck {
 
 Push-Location $project
 try {
-    $rscript = Join-Path $R 'Rscript.exe'
-    $rexecutable = Join-Path $R 'R.exe'
+    $rscript = if ($R) { Join-Path $R 'Rscript.exe' } else { 'Rscript' }
+    $rexecutable = if ($R) { Join-Path $R 'R.exe' } else { 'R' }
     Invoke-HelpCheck $rscript @('--vanilla','scripts/generate_yytree_help.R') 'yytree-help-generate.log'
     Invoke-HelpCheck $rexecutable @('CMD','INSTALL',"--library=$library",'rPackage') 'yytree-help-install.log'
     Invoke-HelpCheck $rscript @('--vanilla','scripts/test_yytree_help.R',$library) 'yytree-help-tests.log'

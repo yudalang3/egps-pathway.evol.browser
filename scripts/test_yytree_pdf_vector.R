@@ -8,6 +8,9 @@ library(yytree)
 config_yytree(egps)
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 tryCatch({
+  mixed <- yytree("('A\u05d0\u4e2dB':1,'\u4e2d\u6587':2);", width = 800, height = 600) +
+    yytree::layout(name = "circ_align") + leaf_labels(font_family = "Arial")
+  export(mixed, file.path(out, "mixed-script.pdf"))
   tree <- "((中文:1,English:2):1,Long_leaf_label:3);"
   names <- yytree(tree)$tree$labels
   categories <- data.frame(name = names, group = c("one", "two", "one"))

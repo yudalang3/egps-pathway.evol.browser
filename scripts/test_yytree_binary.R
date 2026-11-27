@@ -1,6 +1,6 @@
 args <- commandArgs(trailingOnly = TRUE)
 type <- if (endsWith(args[1], ".zip")) "win.binary" else "source"
-library_path <- tempfile("yytree-install-", tmpdir = "temp")
+library_path <- tempfile("yytree-install-")
 dir.create(library_path)
 utils::install.packages(args[1],lib=library_path,repos=NULL,type=type)
 .libPaths(c(library_path,.libPaths()))
@@ -15,7 +15,7 @@ config_yytree(args[2])
 stopifnot(!"rJava" %in% loadedNamespaces(), yytree:::.runtime$process$get_pid() != Sys.getpid(),
           jsonlite::fromJSON(yytree:::.runtime$config$probe)$pid == yytree:::.runtime$process$get_pid())
 result <- yytree:::.runtime_request("renderPng",yytree:::.scene_json(plot),
-  file.path(normalizePath("temp/yytree-qa",winslash="/"),"binary-smoke.png"))
+  file.path(library_path, "binary-smoke.png"))
 stopifnot(jsonlite::fromJSON(result)$leaves==2L)
 svg <- export(plot + free_text(.3, .4, "test \u4e2d\u6587"), file.path(library_path, "smoke.svg"))
 svg_content <- paste(readLines(svg, encoding = "UTF-8", warn = FALSE), collapse = "")
