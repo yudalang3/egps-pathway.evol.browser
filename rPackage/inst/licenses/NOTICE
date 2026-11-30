@@ -1,0 +1,19 @@
+yytree (R package and yytree-bridge.jar)
+Copyright 2024-2026 eGPS Development Team (Dalang Yu et al.)
+
+The yytree R package source code and compiled yytree-bridge.jar are licensed
+under the Apache License, Version 2.0 (see licenses/Apache-2.0.txt or
+META-INF/LICENSE).
+
+- Runtime CRAN dependency: DESCRIPTION declares `Imports: ape` (upstream
+  license: GPL-2 | GPL-3, compatible with Apache-2.0 under GPL-3). No GPL
+  source code or example data files are bundled inside yytree_*.tar.gz,
+  yytree_*.zip, or yytree-bridge.jar.
+- Integrated eGPS2 desktop runtime: When yytree is used together with the
+  complete integrated eGPS2 desktop distribution (which bundles
+  itextpdf-5.1.3.jar under GNU AGPLv3), the integrated eGPS2 distribution as
+  a whole is distributed under GNU AGPLv3.
+- Public source code repositories:
+  * https://github.com/yudalang3/egps-pathway.evol.browser (this module & yytree)
+  * https://github.com/EvolGenLab/eGPS_2.0 (egps-base, egps-shell, and core modules)
+  * https://github.com/yudalang3/egps-mutationPre (egps-mutationPre)

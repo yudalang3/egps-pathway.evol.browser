@@ -1,0 +1,42 @@
+eGPS2 OPEN-SOURCE SOFTWARE LICENSE & NOTICE
+Copyright 2019-2026 eGPS Development Team (Haipeng Li, Dalang Yu, et al.)
+
+1. INTEGRATED DISTRIBUTION LICENSE (GNU AGPLv3)
+The integrated eGPS2 desktop application distribution is open-source software
+licensed as a whole under the GNU Affero General Public License, Version 3
+(GNU AGPLv3), in part because it bundles iText 5.1.3 (itextpdf-5.1.3.jar,
+licensed under AGPLv3). The complete GNU AGPLv3 license text is provided in
+AGPL-3.0.txt within the eGPS2 installation directory (and inside
+dependency-egps/itextpdf-5.1.3.jar at com/itextpdf/text/AGPL.txt).
+
+2. INDIVIDUAL MODULE REPOSITORIES (Apache-2.0) & PUBLIC SOURCE CODE
+Source code for the self-developed eGPS2 repositories is released under the
+Apache License, Version 2.0 (which is one-way compatible with GNU AGPLv3), and
+may be inspected, cloned, modified, and redistributed under its respective
+open-source terms at:
+- https://github.com/EvolGenLab/eGPS_2.0
+  (egps-base, egps-shell, egps-SeqTools, egps-chorddiagram, egps-heatmap, egps-sanky-venn)
+- https://github.com/yudalang3/egps-pathway.evol.browser
+  (egps-pathway.evol.browser and the yytree R package)
+- https://github.com/yudalang3/egps-mutationPre
+  (egps-mutationPre)
+
+3. BUNDLED THIRD-PARTY COMPONENTS & DATA
+- Example datasets in Modern Tree View (04-bird-orders.nwk, 05-hiv-sequences.nwk)
+  from CRAN ape 5.8-1 are redistributed under GNU GPL-3 (compatible with
+  AGPLv3 and Apache-2.0; see APE-DATA-GPL-3.txt and SOURCES.txt inside
+  egps-pathway.browser-0.0.1.jar).
+- Third-party libraries under dependency-egps/ (and bundled Eclipse Temurin
+  OpenJDK 25 runtime, licensed under GPLv2 with Classpath Exception) retain
+  their respective upstream open-source licenses and notices; see NOTICE.txt.
+
+4. NO WARRANTY
+This software is distributed in the hope that it will be useful, WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See GNU AGPLv3 (Sections 15-16) and Apache-2.0 (Sections
+7-8) for details.
+
+5. CONTACT & ISSUE TRACKER
+- Project site / documentation: https://github.com/EvolGenLab/eGPS_2.0
+- Issue tracker: https://github.com/EvolGenLab/eGPS_2.0/issues
+- Developer contact: yudalang@ucas.edu.cn ; lihaipeng@sinh.ac.cn

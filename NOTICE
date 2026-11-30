@@ -53,7 +53,20 @@ THIRD-PARTY SOFTWARE DEPENDENCIES
 - The yytree R package (Apache License == 2.0) declares a standard CRAN runtime
   dependency `Imports: ape` (upstream license: GPL-2 | GPL-3, compatible with
   Apache-2.0 under GPL-3) and bundles no GPL data or source files.
-- Third-party Java libraries in dependency-egps/ (including Apache Batik,
-  Apache POI, Apache Commons, FlatLaf, iText, MigLayout, PDFBox, SwingX, etc.)
-  retain their upstream LICENSE and NOTICE files under META-INF/ inside their
-  respective JARs.
+- Third-party Java libraries in dependency-egps/ retain the notices in their
+  upstream JARs. Entry paths vary by library.
+- The PDF exporter uses itextpdf-5.1.3.jar from the eGPS2 runtime. That JAR
+  contains com/itextpdf/text/AGPL.txt, com/itextpdf/text/LICENSE.txt and
+  com/itextpdf/text/NOTICE.txt (GNU Affero General Public License version 3,
+  AGPLv3).
+- Under our full open-source release model:
+  * Individual source repositories (egps-pathway.evol.browser, yytree,
+    egps-base, egps-shell, etc.) remain licensed under Apache-2.0 (one-way
+    compatible with AGPLv3).
+  * The integrated eGPS2 desktop binary distribution ZIPs bundling
+    itextpdf-5.1.3.jar are distributed as a whole under GNU AGPLv3 (with
+    AGPL-3.0.txt, NOTICE.txt, and corresponding open-source repository URLs).
+- Corresponding open-source repositories:
+  * https://github.com/yudalang3/egps-pathway.evol.browser (this module & yytree)
+  * https://github.com/EvolGenLab/eGPS_2.0 (egps-base, egps-shell, and core modules)
+  * https://github.com/yudalang3/egps-mutationPre (egps-mutationPre)

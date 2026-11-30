@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-$buildDirectory = 'out/production/egps-pathway.evol.browser'
+$buildDirectory = "temp/modern-tree-verification-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $buildDirectory, 'temp', 'logs' -Force | Out-Null
 Get-ChildItem -LiteralPath src -Recurse -Filter '*.java' | ForEach-Object FullName | Set-Content -Path 'temp/modern-tree-sources.txt' -Encoding ASCII
 javac -encoding UTF-8 -d $buildDirectory -cp 'dependency-egps/*' '@temp/modern-tree-sources.txt'
@@ -34,6 +34,8 @@ foreach ($test in $tests) {
 }
 jar "-J-Djava.io.tmpdir=$((Resolve-Path 'temp').Path)" --create --file 'temp/modern-tree-examples-verification.jar' -C $buildDirectory .
 if ($LASTEXITCODE -ne 0) { throw 'Verification JAR creation failed.' }
+python scripts/check_license_compliance.py --jar 'temp/modern-tree-examples-verification.jar'
+if ($LASTEXITCODE -ne 0) { throw 'JAR license and data verification failed.' }
 java '-Djava.awt.headless=true' -cp 'temp/modern-tree-examples-verification.jar;dependency-egps/*' 'module.evolview.moderntreeviewer.ModernTreeExamplesTest' 2>&1 |
     Tee-Object -FilePath 'logs/ModernTreeExamplesJarTest.log'
 if ($LASTEXITCODE -ne 0) { throw 'JAR resource verification failed.' }

@@ -31,10 +31,10 @@
 同时必须覆盖的边界用例：
 - 旧热图缺失 `source` 矩阵时拒绝生成完整代码；
 - 删除全部自由图元时 `FreeShapes.code()` 返回 `"# No free shapes"` 且禁用 `Copy code`，记录脚本清空流程；
-- `free_text` 含多行换行符 `\n` 与控制字符的边界（已由 `BLK-05` 闭环）：R 与 Java 端将 `\r\n`/`\r` 规范化为 `\n`，拒绝 `\t` 及其他 ISO 控制字符；`FreeShapes.textBounds()`/`draw()` 按行计算包围盒与逐行绘制，`FreeShapeEditor` 使用 `JTextArea` 创建与编辑多行文本，并已纳入 18 组重放夹具与 PDF/SVG/PPTX 导出结构及像素验证；
+- `free_text` 含多行换行符 `\n` 与控制字符的边界（已由 `BLK-05` 闭环）：R 与 Java 端将 `\r\n`/`\r` 规范化为 `\n`，拒绝 `\t` 及其他 ISO 控制字符；`FreeShapes.textBounds()`/`draw()` 按行计算包围盒与逐行绘制，`FreeShapeEditor` 使用 `JTextArea` 创建与编辑多行文本，并已纳入 18 组重放夹具与 PDF/SVG/PPTX 结构验证及 PDF 像素验证；
 - 未复制的 GUI 编辑不会进入 R 对象；重新 `print()` 后未保存编辑丢失；窗口 `Export` 与 R 端 `export()` 在对象尚未同步时输出对应各自状态。
 
-**重放参照与验收状态**。[Java 夹具](../rPackage/java/src/test/java/api/rpython/yytree/FreeShapeEditorTest.java) 从生产 `exportSnapshot()` 生成参照图，并独立保留编辑器的 R 代码。夹具覆盖九类图元、三种坐标模式、吸附、重排前后、空列表、热图边界及多行 `free_text`（`multiline_free_text`）。[包内检查](../rPackage/tests/testthat/test-free-shape-editor.R) 对全部 18 组执行语法、RDS 和属性检查。热图 `source` 双向比较完整字段和数值，缺省范围与显式 `null` 等价。Windows 11 的[完整重放](../scripts/test_yytree_free_shapes_replay.R)通过 18/18，几何逐值绝对差在 `1e-12` 以内，吸附绝对差在 `1e-9` 以内，PNG 的 MD5 全等且像素差为 0；多行 `free_text` 亦已在独立 PDF/SVG/PPTX 导出检查（[check_yytree_exports_structural.py](../scripts/check_yytree_exports_structural.py)）中通过（PDF 平均像素误差 `0.00377`）。（WSL2 Linux 此前通过前 17 组，第 18 组待在 Linux 例行复跑同步。）
+**重放参照与验收状态**。[Java 夹具](../rPackage/java/src/test/java/api/rpython/yytree/FreeShapeEditorTest.java) 从生产 `exportSnapshot()` 生成参照图，并独立保留编辑器的 R 代码。夹具覆盖九类图元、三种坐标模式、吸附、重排前后、空列表、热图边界及多行 `free_text`（`multiline_free_text`）。[包内检查](../rPackage/tests/testthat/test-free-shape-editor.R) 对全部 18 组执行语法、RDS 和属性检查。热图 `source` 双向比较完整字段和数值，缺省范围与显式 `null` 等价。Windows 11 和 WSL2 Ubuntu 22.04 的[完整重放](../scripts/test_yytree_free_shapes_replay.R)通过 18/18，几何逐值绝对差在 `1e-12` 以内，吸附绝对差在 `1e-9` 以内，PNG 的 MD5 全等且像素差为 0；多行 `free_text` 在 Windows 和 WSL2 的[统一导出检查](../scripts/check_yytree_exports_structural.py)中通过。两平台的 PDF 平均像素误差分别为 `0.00377` 和 `0.00610`。SVG 和 PPTX 验证逐行对齐和空行行距。
 
 ### 2.2 坐标、序列化与树数据
 
@@ -145,4 +145,4 @@ $$
 
 九类图元全集、边界/失败用例（如空列表、多行文本、零枝长）、三平台安装与导出回归、全量性能基准与 eGPS 2.x 版本增量审计表可放入补充材料；改变核心结论的结果保留在主文。图号和数量为当前组织建议，非期刊配额。
 
-`BLK-01`、`BLK-03`、`BLK-04`、`BLK-05`、`BLK-06` 均已完成 Windows 侧源码修复与验收关闭。`BLK-02` 已在 Windows 和 WSL2 Linux 复验，ARM64 macOS 原生验收仍待完成。跨平台工作流将证据上传为按平台和提交命名的 `yytree-native-*` 产物。下一阶段优先锁定 4.3 节生物学案例（并在 Linux 复跑确认 `BLK-04`–`BLK-06`），再开展跨工具任务比较与布局评价。[核查清单](audit_checklist_zh.md)
+`BLK-01`、`BLK-03`、`BLK-04`、`BLK-05` 通过相应回归验收。`BLK-02`、`BLK-04` 和 `BLK-05` 已在 Windows 和 WSL2 复验，ARM64 macOS 原生验收仍待完成。`BLK-06` 已按“单仓 Apache-2.0 + 整合 eGPS2 发行包 GNU AGPLv3”完成本地闭环：`yytree` 分发产物已附 `Apache-2.0.txt` 与 `NOTICE`，`egps-shell` UI（`about.html`、`eGPS_licenseTerms.txt`）已移除旧闭源条款并声明 AGPLv3/Apache-2.0 及公开源码仓库，已移除冲突的 `activation-1.1.jar`/`javax.mail-1.6.2.jar`，4 份平台安装 ZIP 已重打包并通过 [check_license_compliance.py](../scripts/check_license_compliance.py) 及新版 Windows 安装包全量运行验收（`ModernTreeExamplesTest`、`R CMD check` `Status: OK`、`validate_yytree_runtime.R`）。远端推送、Release 上传与 ARM64 macOS CI 复验暂缓，跨平台工作流将运行证据上传为按平台和提交命名的 `yytree-native-*` 产物。下一阶段优先锁定 4.3 节生物学案例，再开展跨工具任务比较与布局评价。[核查清单](audit_checklist_zh.md)

@@ -307,7 +307,10 @@ See `dependency-egps/` for complete list of JARs.
 Software source code and the `yytree` R package are licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for details.
 
 - **Bundled third-party example data**: Modern Tree View examples `04-bird-orders.nwk` and `05-hiv-sequences.nwk` (from CRAN `ape` 5.8-1, Emmanuel Paradis et al.; citing Sibley & Ahlquist 1990 and Strimmer & Pybus 2001) are standalone aggregated data resources redistributed under **GPL-3** (selected from `ape`'s `GPL-2 | GPL-3` options for Apache-2.0 compatibility). See [SOURCES.txt](src/module/evolview/moderntreeviewer/examples/SOURCES.txt) and [APE-DATA-GPL-3.txt](src/module/evolview/moderntreeviewer/examples/APE-DATA-GPL-3.txt).
-- **Distribution isolation**: None of these `ape` GPL-3 data files are bundled in `yytree` (`yytree_*.tar.gz`, `yytree_*.zip`, or `yytree-bridge.jar`). Third-party Java runtime JARs under `dependency-egps/` retain their upstream `META-INF/` `LICENSE` and `NOTICE` notices.
+- **Distribution isolation & integrated release license**: None of these `ape` GPL-3 data files are bundled in `yytree` (`yytree_*.tar.gz`, `yytree_*.zip`, or `yytree-bridge.jar`). Third-party Java runtime JARs under `dependency-egps/` retain their upstream `LICENSE` and `NOTICE` notices. Because the integrated eGPS2 desktop binary distribution bundles `itextpdf-5.1.3.jar` (GNU AGPLv3), the integrated eGPS2 release packages are distributed as a whole under **GNU AGPLv3** while individual module source repositories remain **Apache-2.0** (one-way compatible with AGPLv3):
+  - `egps-base`, `egps-shell`, `egps-SeqTools`, `egps-chorddiagram`, `egps-heatmap`, `egps-sanky-venn`: `https://github.com/EvolGenLab/eGPS_2.0`
+  - `egps-pathway.evol.browser` & `yytree`: `https://github.com/yudalang3/egps-pathway.evol.browser`
+  - `egps-mutationPre`: `https://github.com/yudalang3/egps-mutationPre`
 
 ## Platform Support
 

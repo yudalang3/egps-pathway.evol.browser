@@ -1,6 +1,6 @@
 #!/bin/bash
 # 编译脚本 - 包含资源文件复制
-# 用法: ./compile.sh
+# 用法: ./compile.sh [输出目录]
 
 set -e
 
@@ -9,16 +9,22 @@ echo "eGPS Pathway Browser 编译脚本"
 echo "========================================="
 echo ""
 
-# 1. 清理旧的编译输出
+# 1. 清理默认开发输出，或使用调用者提供的新目录
+output_dir="${1:-out/production/egps-pathway.evol.browser}"
 echo "🧹 清理旧的编译输出..."
-rm -rf out/production/egps-pathway.evol.browser
-mkdir -p out/production/egps-pathway.evol.browser
+if [ "$#" -eq 0 ]; then
+    rm -rf out/production/egps-pathway.evol.browser
+elif [ -e "$output_dir" ]; then
+    echo "输出目录已存在: $output_dir" >&2
+    exit 1
+fi
+mkdir -p "$output_dir"
 
 # 2. 编译 Java 源代码
 echo "☕ 编译 Java 源代码..."
 javac -encoding UTF-8 \
-      -d ./out/production/egps-pathway.evol.browser \
-      -cp "dependency-egps/*" \
+      -d "$output_dir" \
+      -cp "${EGPS_DEPENDENCIES:-dependency-egps}/*" \
       $(find src -name "*.java")
 
 if [ $? -eq 0 ]; then
@@ -54,7 +60,7 @@ find src/module -type f \( \
     -name "*.tsv" \
 \) | while read file; do
     # 构建目标路径
-    target=${file/src\//out\/production\/egps-pathway.evol.browser\/}
+    target="$output_dir/${file#src/}"
     # 创建目标目录
     mkdir -p "$(dirname "$target")"
     # 复制文件
@@ -63,20 +69,19 @@ find src/module -type f \( \
 done
 
 echo "✅ 资源文件复制完成"
-mkdir -p out/production/egps-pathway.evol.browser/META-INF
-[ -f LICENSE ] && cp LICENSE out/production/egps-pathway.evol.browser/META-INF/LICENSE
-[ -f NOTICE ] && cp NOTICE out/production/egps-pathway.evol.browser/META-INF/NOTICE
+mkdir -p "$output_dir/META-INF"
+cp LICENSE NOTICE "$output_dir/META-INF/"
 
 # 4. 统计编译结果
 echo ""
 echo "========================================="
 echo "📊 编译统计"
 echo "========================================="
-echo "Java 类文件: $(find out/production/egps-pathway.evol.browser -name "*.class" | wc -l) 个"
-echo "资源文件: $(find out/production/egps-pathway.evol.browser -type f \( -name "*.svg" -o -name "*.png" -o -name "*.jpg" -o -name "*.gif" -o -name "*.ico" -o -name "*.txt" -o -name "*.properties" -o -name "*.html" -o -name "*.fas" \) | wc -l) 个"
-echo "  - 图标: $(find out/production/egps-pathway.evol.browser -type f \( -name "*.svg" -o -name "*.png" -o -name "*.jpg" -o -name "*.gif" -o -name "*.ico" \) | wc -l) 个"
-echo "  - HTML手册: $(find out/production/egps-pathway.evol.browser -name "*.html" | wc -l) 个"
-echo "  - 数据文件: $(find out/production/egps-pathway.evol.browser -name "*.fas" | wc -l) 个"
+echo "Java 类文件: $(find "$output_dir" -name "*.class" | wc -l) 个"
+echo "资源文件: $(find "$output_dir" -type f \( -name "*.svg" -o -name "*.png" -o -name "*.jpg" -o -name "*.gif" -o -name "*.ico" -o -name "*.txt" -o -name "*.properties" -o -name "*.html" -o -name "*.fas" \) | wc -l) 个"
+echo "  - 图标: $(find "$output_dir" -type f \( -name "*.svg" -o -name "*.png" -o -name "*.jpg" -o -name "*.gif" -o -name "*.ico" \) | wc -l) 个"
+echo "  - HTML手册: $(find "$output_dir" -name "*.html" | wc -l) 个"
+echo "  - 数据文件: $(find "$output_dir" -name "*.fas" | wc -l) 个"
 echo ""
 echo "✅ 编译完成！"
 echo ""

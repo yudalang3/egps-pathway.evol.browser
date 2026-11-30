@@ -1,6 +1,7 @@
 """Cross-platform structural (and optional pixel) verification for PDF, SVG, and PPTX exports."""
 import argparse
 import json
+import math
 import shutil
 import subprocess
 from pathlib import Path
@@ -103,12 +104,47 @@ def check_pptx(root: Path, index: int):
     return {"text_count": len(texts)}
 
 
+MULTILINE_GROUPS = (
+    ("left", 80, "Left line 1", "Left 中文 3"),
+    ("center", 450, "Center line 1", "Center wider 中文 2"),
+    ("right", 820, "Right 1", "Right longer 中文 2"),
+)
+MULTILINE_FILES = tuple(f"multiline-text.{suffix}" for suffix in ("pdf", "svg", "pptx", "png"))
+
+
+def require_multiline_files(root: Path):
+    missing = [name for name in MULTILINE_FILES if not (root / name).is_file()]
+    if missing:
+        raise FileNotFoundError(f"{root}: missing required multiline fixture files: {', '.join(missing)}")
+
+
+def check_multiline_positions(svg_rows, pptx_rows):
+    def close(actual, expected, description):
+        assert math.isclose(actual, expected, rel_tol=0, abs_tol=2), (description, actual, expected)
+
+    gaps = {"SVG": [], "PPTX": []}
+    for alignment, anchor, first, last in MULTILINE_GROUPS:
+        for line in (first, last):
+            svg_x, _ = svg_rows[line]
+            pptx_x, _, width = pptx_rows[line]
+            assert math.isfinite(width) and width > 0, (line, width)
+            advance = {"left": 0, "center": width / 2, "right": width}[alignment]
+            close(svg_x, pptx_x, f"{line}: SVG/PPTX row origin")
+            close(svg_x + advance, anchor, f"{line}: SVG {alignment} anchor")
+            close(pptx_x + advance, anchor, f"{line}: PPTX {alignment} anchor")
+        for format_name, rows in (("SVG", svg_rows), ("PPTX", pptx_rows)):
+            gaps[format_name].append(rows[last][1] - rows[first][1])
+    for format_name, (left, center, right) in gaps.items():
+        assert center > 10 and right > 10, (format_name, "invalid line spacing", center, right)
+        close(center, right, f"{format_name}: single line advance")
+        close(left, 2 * center, f"{format_name}: blank row advance")
+    for svg_gap, pptx_gap in zip(gaps["SVG"], gaps["PPTX"]):
+        close(svg_gap, pptx_gap, "SVG/PPTX row spacing")
+
+
 def check_multiline_exports(root: Path, pdftoppm_bin: str | None, require_pixels: bool):
-    expected_lines = [
-        "Left line 1", "Left 中文 3",
-        "Center line 1", "Center wider 中文 2",
-        "Right 1", "Right longer 中文 2",
-    ]
+    require_multiline_files(root)
+    expected_lines = {line for _, _, first, last in MULTILINE_GROUPS for line in (first, last)}
     pdf_path = root / "multiline-text.pdf"
     ref_png = root / "multiline-text.png"
     reader = PdfReader(pdf_path)
@@ -140,30 +176,35 @@ def check_multiline_exports(root: Path, pdftoppm_bin: str | None, require_pixels
     for el in svg_texts:
         txt = "".join(el.itertext()).strip()
         if txt in expected_lines:
-            svg_by_text[txt] = float(el.get("y", "0"))
+            assert txt not in svg_by_text, (svg_path, f"duplicate row {txt!r}")
+            svg_by_text[txt] = float(el.attrib["x"]), float(el.attrib["y"])
     for line in expected_lines:
         assert line in svg_by_text, (svg_path, f"missing SVG text '{line}'")
-    assert svg_by_text["Left 中文 3"] > svg_by_text["Left line 1"] + 15, (svg_path, svg_by_text)
-    assert svg_by_text["Center wider 中文 2"] > svg_by_text["Center line 1"] + 10, (svg_path, svg_by_text)
-    assert svg_by_text["Right longer 中文 2"] > svg_by_text["Right 1"] + 10, (svg_path, svg_by_text)
 
     pptx_path = root / "multiline-text.pptx"
     with ZipFile(pptx_path) as archive:
         assert not any(n.startswith("ppt/media/") for n in archive.namelist()), pptx_path
         slide = etree.fromstring(archive.read("ppt/slides/slide1.xml"))
         assert not slide.xpath("//p:pic", namespaces=PPTX_NS), pptx_path
-        pptx_y = {}
+        pptx_rows = {}
         for sp in slide.xpath("//p:sp", namespaces=PPTX_NS):
             txt = "".join(sp.xpath(".//a:t/text()", namespaces=PPTX_NS)).strip()
-            off = sp.xpath(".//p:spPr/a:xfrm/a:off", namespaces=PPTX_NS)
-            if txt in expected_lines and off:
-                pptx_y[txt] = int(off[0].get("y"))
+            if txt not in expected_lines:
+                continue
+            assert txt not in pptx_rows, (pptx_path, f"duplicate row {txt!r}")
+            transform = sp.find("p:spPr/a:xfrm", namespaces=PPTX_NS)
+            off = transform.find("a:off", namespaces=PPTX_NS)
+            ext = transform.find("a:ext", namespaces=PPTX_NS)
+            # PptxExport nests text inside a group with identical outer and inner coordinates.
+            group = sp.getparent().find("p:grpSpPr/a:xfrm", namespaces=PPTX_NS)
+            for outer, inner in (("off", "chOff"), ("ext", "chExt")):
+                assert group.find(f"a:{outer}", namespaces=PPTX_NS).attrib == group.find(
+                    f"a:{inner}", namespaces=PPTX_NS).attrib, (pptx_path, "non-identity group transform")
+            pptx_rows[txt] = tuple(int(value) / 12700 for value in (off.get("x"), off.get("y"), ext.get("cx")))
         for line in expected_lines:
-            assert line in pptx_y, (pptx_path, f"missing PPTX text '{line}'")
-        assert pptx_y["Left 中文 3"] > pptx_y["Left line 1"], (pptx_path, pptx_y)
-        assert pptx_y["Center wider 中文 2"] > pptx_y["Center line 1"], (pptx_path, pptx_y)
-        assert pptx_y["Right longer 中文 2"] > pptx_y["Right 1"], (pptx_path, pptx_y)
-    return {"pdf_pixel_error": pixel_error, "svg_lines": len(svg_by_text), "pptx_lines": len(pptx_y)}
+            assert line in pptx_rows, (pptx_path, f"missing PPTX text '{line}'")
+    check_multiline_positions(svg_by_text, pptx_rows)
+    return {"pdf_pixel_error": pixel_error, "svg_lines": len(svg_by_text), "pptx_lines": len(pptx_rows)}
 
 
 def main():
@@ -175,6 +216,7 @@ def main():
     args = parser.parse_args()
 
     root = Path(args.dir)
+    require_multiline_files(root)
     pdftoppm_bin = args.pdftoppm or shutil.which("pdftoppm")
     summary = {"dir": str(root), "pdftoppm": pdftoppm_bin, "cases": {}}
     mixed = PdfReader(root / "mixed-script.pdf")
@@ -196,9 +238,8 @@ def main():
             f"px_err={pdf_res['pixel_error']}), SVG(shapes={svg_res['shape_count']}), "
             f"PPTX(texts={pptx_res['text_count']}) PASS"
         )
-    if (root / "multiline-text.pdf").exists():
-        summary["multiline_text"] = check_multiline_exports(root, pdftoppm_bin, args.require_pdf_pixels)
-        print(f"Multiline text: PDF(px_err={summary['multiline_text']['pdf_pixel_error']}), SVG/PPTX PASS")
+    summary["multiline_text"] = check_multiline_exports(root, pdftoppm_bin, args.require_pdf_pixels)
+    print(f"Multiline text: PDF(px_err={summary['multiline_text']['pdf_pixel_error']}), SVG/PPTX PASS")
     if args.report:
         report_path = Path(args.report)
         report_path.parent.mkdir(parents=True, exist_ok=True)

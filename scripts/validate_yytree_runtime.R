@@ -1,7 +1,7 @@
-# Native installation and export checks against a freshly built source archive.
+# Native installation and export checks against a freshly built package archive.
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 5L)
-  stop("Usage: Rscript --vanilla scripts/validate_yytree_runtime.R EGPS_HOME TARBALL PYTHON PDFTOPPM REPORT_DIR")
+  stop("Usage: Rscript --vanilla scripts/validate_yytree_runtime.R EGPS_HOME ARCHIVE PYTHON PDFTOPPM REPORT_DIR")
 egps <- normalizePath(args[1], winslash = "/", mustWork = TRUE)
 archive <- normalizePath(args[2], winslash = "/", mustWork = TRUE)
 python <- args[3]
@@ -30,7 +30,11 @@ run <- function(command, args, wd = project) {
 run(javac, "-version")
 run(python, c("-c", "import PIL, lxml, pypdf"))
 run(pdftoppm, "-v")
-run(r, c("CMD", "INSTALL", paste0("--library=", lib), archive))
+if (windows && endsWith(archive, ".zip")) {
+  utils::install.packages(archive, lib = lib, repos = NULL, type = "win.binary")
+} else {
+  run(r, c("CMD", "INSTALL", paste0("--library=", lib), archive))
+}
 .libPaths(c(lib, .libPaths()))
 library(yytree, lib.loc = lib)
 root <- yytree:::.resolve_egps_root(egps)
@@ -47,7 +51,7 @@ quit_yytree()
 bridge <- system.file("java", "yytree-bridge.jar", package = "yytree")
 jars <- list.files(file.path(root, "dependency-egps"), "\\.jar$", full.names = TRUE)
 classpath <- paste(c(bridge, jars), collapse = .Platform$path.sep)
-suites <- c("PdfExportTest", "FreeShapeEditorTest")
+suites <- c("YyTreeGeometryTest", "PdfExportTest", "FreeShapeEditorTest")
 test_sources <- file.path("rPackage/java/src/test/java/api/rpython/yytree", paste0(suites, ".java"))
 run(javac, c("--release", "25", "-encoding", "UTF-8", "-cp", classpath, "-d", classes, test_sources))
 for (suite in suites) {
@@ -69,6 +73,7 @@ out <- file.path(work, "exports")
 run(rscript, c("--vanilla", "scripts/test_yytree_pdf_vector.R", egps, out, lib))
 run(python, c("scripts/check_yytree_exports_structural.py", "--dir", out, "--pdftoppm", pdftoppm,
               "--require-pdf-pixels", "--report", file.path(reports, "exports.json")))
+run(python, c("scripts/test_yytree_exports_structural.py", out))
 fixture <- file.path(work, "temp/yytree-free-shapes/roundtrip.json")
 run(rscript, c("--vanilla", "scripts/test_yytree_free_shapes_replay.R",
                egps, lib, python, fixture, file.path(reports, "replay")))

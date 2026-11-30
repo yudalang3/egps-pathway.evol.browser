@@ -86,13 +86,15 @@ try {
         & $rscript --vanilla scripts/test_yytree_binary.R (Join-Path $release $archive) $Egps
         if ($LASTEXITCODE -ne 0) { throw "Installation smoke test failed for $archive." }
     }
-    Copy-Item -LiteralPath (Join-Path $release 'yytree_0.1.0.tar.gz'),(Join-Path $release 'yytree_0.1.0.zip') -Destination $dist -Force
-    & $rscript --vanilla scripts/update_yytree_library.R (Join-Path $dist 'yytree_0.1.0.zip')
-    if ($LASTEXITCODE -ne 0) { throw 'Stable local library update failed.' }
-    & $rscript --vanilla scripts/test_yytree_pdf_vector.R $Egps
-    if ($LASTEXITCODE -ne 0) { throw 'PDF vector fixture generation failed.' }
-    & $PdfPython scripts/check_yytree_pdf_vector.py
-    if ($LASTEXITCODE -ne 0) { throw 'PDF vector/font content verification failed.' }
+    & $PdfPython scripts/check_yytree_archives.py (Join-Path $release 'yytree_0.1.0.tar.gz') (Join-Path $release 'yytree_0.1.0.zip')
+    if ($LASTEXITCODE -ne 0) { throw 'Distribution archive checks failed.' }
+    $exports = Join-Path $release "exports-$([guid]::NewGuid())"
+    & $rscript --vanilla scripts/test_yytree_pdf_vector.R $Egps $exports $library
+    if ($LASTEXITCODE -ne 0) { throw 'Export fixture generation failed.' }
+    & $PdfPython scripts/check_yytree_exports_structural.py --dir $exports --require-pdf-pixels --report (Join-Path $logs 'yytree-windows-exports.json')
+    if ($LASTEXITCODE -ne 0) { throw 'PDF/SVG/PPTX verification failed.' }
+    & $PdfPython scripts/test_yytree_exports_structural.py $exports
+    if ($LASTEXITCODE -ne 0) { throw 'Export verifier negative cases failed.' }
     & $rscript --vanilla scripts/test_yytree_hidden_label_tracks.R $Egps
     if ($LASTEXITCODE -ne 0) { throw 'Hidden-label track regression failed.' }
     $labelParameters = @('--vanilla','scripts/test_yytree_label_parameters.R',$Egps)
@@ -106,6 +108,11 @@ try {
     if ($Gui) {
         & $rscript @circularLabels --hidpi
         if ($LASTEXITCODE -ne 0) { throw 'High-DPI circular label regression failed.' }
+    }
+    Copy-Item -LiteralPath (Join-Path $release 'yytree_0.1.0.tar.gz'),(Join-Path $release 'yytree_0.1.0.zip') -Destination $dist -Force
+    & $rscript --vanilla scripts/update_yytree_library.R (Join-Path $dist 'yytree_0.1.0.zip')
+    if ($LASTEXITCODE -ne 0) { throw 'Stable local library update failed.' }
+    if ($Gui) {
         & $rscript --vanilla scripts/test_yytree_basic_preview.R $Egps
         if ($LASTEXITCODE -ne 0) { throw 'Fresh local package basic preview test failed.' }
     }

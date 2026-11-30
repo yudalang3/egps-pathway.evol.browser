@@ -307,7 +307,10 @@ System.setProperty("file.encoding", "UTF-8")
 本仓库软件源码及 `yytree` R 包使用 Apache License 2.0 许可，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
 
 - **内置第三方示例数据**：Modern Tree View 示例 `04-bird-orders.nwk` 与 `05-hiv-sequences.nwk`（源自 CRAN `ape` 5.8-1，Emmanuel Paradis 等；原始文献 Sibley & Ahlquist 1990、Strimmer & Pybus 2001）作为独立聚合数据资源，从上游 `GPL-2 | GPL-3` 中选择与 Apache-2.0 兼容的 **GPL-3** 再分发，详见 [SOURCES.txt](src/module/evolview/moderntreeviewer/examples/SOURCES.txt) 与 [APE-DATA-GPL-3.txt](src/module/evolview/moderntreeviewer/examples/APE-DATA-GPL-3.txt)。
-- **分发隔离**：上述 `ape` GPL-3 示例数据文件不打包进 `yytree` 分发包（`yytree_*.tar.gz`、`yytree_*.zip` 与 `yytree-bridge.jar`）；`dependency-egps/` 下的第三方 Java 依赖保留其各自 JAR 内 `META-INF/` 的许可与声明。
+- **分发隔离与整合发行包许可**：上述 `ape` GPL-3 示例数据文件不打包进 `yytree` 分发包（`yytree_*.tar.gz`、`yytree_*.zip` 与 `yytree-bridge.jar`）；`dependency-egps/` 下的第三方 Java 依赖保留各自 JAR 内的许可与声明。因整合后的 eGPS2 桌面发行包捆绑了 `itextpdf-5.1.3.jar`（GNU AGPLv3），eGPS2 整包作为开源软件整体按 **GNU AGPLv3** 分发，各单仓源码继续保持 **Apache-2.0**（单向兼容 AGPLv3），对应公开源码仓库为：
+  - `egps-base`、`egps-shell`、`egps-SeqTools`、`egps-chorddiagram`、`egps-heatmap`、`egps-sanky-venn`：`https://github.com/EvolGenLab/eGPS_2.0`
+  - `egps-pathway.evol.browser` 与 `yytree`：`https://github.com/yudalang3/egps-pathway.evol.browser`
+  - `egps-mutationPre`：`https://github.com/yudalang3/egps-mutationPre`
 
 ## 平台支持
 

@@ -6,12 +6,28 @@ on:
       - 'rPackage/**'
       - 'scripts/*yytree*'
       - 'scripts/compare_png_pixels.py'
+      - 'scripts/*license_compliance.py'
+      - 'scripts/verify_modern_tree_examples.ps1'
+      - 'src/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'compile.sh'
+      - 'compile.bat'
+      - 'build_jar_and_move.sh'
       - '.github/workflows/yytree-cross-platform.yml'
   pull_request:
     paths:
       - 'rPackage/**'
       - 'scripts/*yytree*'
       - 'scripts/compare_png_pixels.py'
+      - 'scripts/*license_compliance.py'
+      - 'scripts/verify_modern_tree_examples.ps1'
+      - 'src/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'compile.sh'
+      - 'compile.bat'
+      - 'build_jar_and_move.sh'
       - '.github/workflows/yytree-cross-platform.yml'
   workflow_dispatch:
     inputs:
@@ -79,6 +95,7 @@ jobs:
         shell: bash
         run: |
           python scripts/test_yytree_archives.py
+          python scripts/test_license_compliance.py
           python scripts/check_yytree_archives.py temp/ci-check/yytree_*.tar.gz
           python scripts/check_license_compliance.py
 
@@ -88,11 +105,34 @@ jobs:
         run: echo "Native integration pending for ${{ matrix.os }} (eGPS2 ZIP URL not supplied)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK 25
-        if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
+        if: (github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != '') || (runner.os == 'Linux' && vars.EGPS_BUILD_DEPENDENCIES_URL != '')
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
+
+      - name: Build and verify the module JAR
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          EGPS_DEPENDENCIES_URL: ${{ vars.EGPS_BUILD_DEPENDENCIES_URL || inputs.egps_linux_url }}
+        run: |
+          if [ -z "$EGPS_DEPENDENCIES_URL" ]; then
+            echo "Module JAR verification pending. Set EGPS_BUILD_DEPENDENCIES_URL to a compatible eGPS2 ZIP." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p temp/ci-module
+          curl --fail --show-error --silent --location --proto '=https' --retry 2 "$EGPS_DEPENDENCIES_URL" -o temp/ci-module/dependencies.zip
+          unzip -q temp/ci-module/dependencies.zip '*/dependency-egps/*.jar' -d temp/ci-module
+          mapfile -t dependencies < <(find temp/ci-module -type d -name dependency-egps)
+          if [ "${#dependencies[@]}" -ne 1 ]; then
+            echo "Expected one dependency-egps directory in the supplied ZIP" >&2
+            exit 1
+          fi
+          export EGPS_DEPENDENCIES="${dependencies[0]}"
+          PYTHON_BIN=python bash build_jar_and_move.sh --build-only temp/ci-module/egps-pathway.browser-0.0.1.jar
+          java -Djava.awt.headless=true -cp "temp/ci-module/egps-pathway.browser-0.0.1.jar:$EGPS_DEPENDENCIES/*" \
+            module.evolview.moderntreeviewer.ModernTreeExamplesTest
 
       - name: Install Poppler
         if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
@@ -135,6 +175,7 @@ jobs:
           archives=(temp/ci-check/yytree_*.tar.gz)
           Rscript --vanilla scripts/validate_yytree_runtime.R "temp/ci-egps/$EGPS_FOLDER" \
             "${archives[0]}" python pdftoppm logs/ci-native 2>&1 | tee logs/ci-native/validation.log
+          python scripts/check_license_compliance.py --egps-zip "$YYTREE_EGPS_ARCHIVE" 2>&1 | tee logs/ci-native/release-licenses.log
 
       - name: Upload native integration evidence
         if: always() && github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''

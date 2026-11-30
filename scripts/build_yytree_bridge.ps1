@@ -17,6 +17,9 @@ if (Test-Path -LiteralPath $classes) {
     Remove-Item -LiteralPath $classes -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $classes,$jarDir | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $classes 'META-INF') | Out-Null
+Copy-Item -LiteralPath (Join-Path $project 'LICENSE') -Destination (Join-Path $classes 'META-INF/LICENSE')
+Copy-Item -LiteralPath (Join-Path $project 'rPackage\inst\licenses\NOTICE') -Destination (Join-Path $classes 'META-INF/NOTICE')
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $project 'rPackage\java\src\main\java') -Recurse -Filter *.java | ForEach-Object FullName)
 & $javac --release 25 -encoding UTF-8 -cp "$Egps\dependency-egps\*" -d $classes $sources
 if ($LASTEXITCODE -ne 0) { throw 'yytree Java compilation failed.' }

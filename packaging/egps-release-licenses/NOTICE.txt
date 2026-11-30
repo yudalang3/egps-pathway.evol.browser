@@ -1,0 +1,57 @@
+evolutionary Genotype-Phenotype Systems (eGPS2) — Integrated Distribution Notice
+Copyright 2019-2026 eGPS Development Team (Haipeng Li, Dalang Yu, et al.)
+
+================================================================================
+1. INTEGRATED DISTRIBUTION LICENSE (GNU AGPLv3)
+================================================================================
+Because the integrated eGPS2 desktop distribution bundles iText 5.1.3
+(dependency-egps/itextpdf-5.1.3.jar, licensed under GNU AGPLv3), the integrated
+eGPS2 distribution package as a whole is distributed as open-source software
+under the terms of the GNU Affero General Public License, Version 3 (AGPLv3).
+See AGPL-3.0.txt in this package for the full license text.
+
+Under AGPLv3, individual self-developed eGPS2 source repositories remain
+licensed under the Apache License, Version 2.0 (which is one-way compatible
+with GNU AGPLv3).
+
+================================================================================
+2. CORRESPONDING PUBLIC SOURCE CODE REPOSITORIES
+================================================================================
+Complete corresponding source code for all self-developed eGPS2 modules is
+publicly available at:
+
+- egps-base, egps-shell, egps-SeqTools, egps-chorddiagram, egps-heatmap,
+  egps-sanky-venn:
+  https://github.com/EvolGenLab/eGPS_2.0
+
+- egps-pathway.evol.browser and yytree R package:
+  https://github.com/yudalang3/egps-pathway.evol.browser
+
+- egps-mutationPre:
+  https://github.com/yudalang3/egps-mutationPre
+
+================================================================================
+3. BUNDLED THIRD-PARTY DATA, LIBRARIES, AND RUNTIME
+================================================================================
+- Modern Tree View bundled example datasets (inside egps-pathway.browser-0.0.1.jar):
+  04-bird-orders.nwk and 05-hiv-sequences.nwk from CRAN package ape 5.8-1
+  (Emmanuel Paradis et al.; citing Sibley & Ahlquist 1990 and Strimmer &
+  Pybus 2001) are redistributed under GNU GPL-3 (selected from ape's
+  "GPL-2 | GPL-3" options; see APE-DATA-GPL-3.txt and SOURCES.txt inside
+  egps-pathway.browser-0.0.1.jar).
+
+- iText PDF library (dependency-egps/itextpdf-5.1.3.jar):
+  Licensed under GNU AGPLv3 (see com/itextpdf/text/AGPL.txt, LICENSE.txt, and
+  NOTICE.txt inside the JAR, and AGPL-3.0.txt in this package).
+
+- Other third-party Java libraries in dependency-egps/:
+  Apache Batik, Apache POI, Apache PDFBox / FontBox / pdfbox-graphics2d,
+  Apache Commons, Apache XMLGraphics, Apache Log4j2, FlatLaf, Guava, HTSJDK,
+  JSVG, MiGLayout, SwingX, XChart, JIDE OSS (GPLv2 + Classpath Exception), etc.
+  Each library retains its upstream copyright, LICENSE, and NOTICE files inside
+  its respective JAR archive. Legacy email dependencies (activation-1.1.jar and
+  javax.mail-1.6.2.jar) have been removed from this distribution.
+
+- Bundled Java Runtime Environment (when present in platform packages):
+  Eclipse Temurin 25 (OpenJDK 25), licensed under GNU GPLv2 with Classpath
+  Exception (see jre/legal/ or Contents/Home/legal/ inside the package).
