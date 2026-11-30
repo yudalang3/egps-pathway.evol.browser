@@ -65,9 +65,39 @@ test_that("all 17 editor scenarios replay their layers and round-trip through RD
   first_actual <- jsonlite::fromJSON(.scene_json(eval(parse(text = paste("base_plot", fixtures[[1]]$code)))),
                                      simplifyVector = FALSE)$layers
   first_with_null <- first_actual
-  first_with_null[[1]]$extra_null <- NULL
+  first_with_null[[1]]["extra_null"] <- list(NULL)
+  expect_true("extra_null" %in% names(first_with_null[[1]]))
   expect_error(verify_replay_layers(first_with_null, fixtures[[1]]), NA)
   first_with_extra <- first_actual
   first_with_extra[[1]]$unexpected_field <- 1
   expect_error(verify_replay_layers(first_with_extra, fixtures[[1]]), "unexpected extra field")
+})
+
+test_that("replay validates both sides of a heatmap source and preserves numeric stroke types", {
+  fixtures <- jsonlite::fromJSON(test_path("fixtures", "free-shape-roundtrip.json"), simplifyVector = FALSE)
+  fixture <- fixtures[[match("heatmap_all_na", replay_names)]]
+  layers <- fixture$layers
+  source <- layers[[1]]$source
+  layers[[1]]$source <- rev(source)
+  layers[[1]]$source["limits"] <- list(NULL)
+  expect_error(verify_replay_layers(layers, fixture), NA)
+  layers[[1]]$source$limits <- list(0, 10)
+  expect_error(verify_replay_layers(layers, fixture), "field source differs")
+  layers[[1]]$source <- source
+  layers[[1]]$source["unexpected"] <- list(NULL)
+  expect_error(verify_replay_layers(layers, fixture), "field source differs")
+  layers[[1]]$source$unexpected <- 1
+  expect_error(verify_replay_layers(layers, fixture), "field source differs")
+  layers[[1]]$source <- source
+  layers[[1]]$source$colors <- NULL
+  expect_error(verify_replay_layers(layers, fixture), "field source differs")
+  layers[[1]]$source <- source
+  layers[[1]]$source$matrix[[1]][[1]] <- 1
+  expect_error(verify_replay_layers(layers, fixture), "field source differs")
+  layers[[1]]$source <- source
+  fixture$layers[[1]]$line_thickness <- NULL
+  for (invalid in list("0", FALSE, list(0))) {
+    layers[[1]]$line_thickness <- invalid
+    expect_error(verify_replay_layers(layers, fixture), "line_thickness")
+  }
 })

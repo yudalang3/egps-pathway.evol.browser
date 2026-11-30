@@ -162,19 +162,21 @@ final class PdfExport {
         }
 
         String logicalFallback = cjkFallbackName != null ? cjkFallbackName : latinFallbackName;
+        Set<String> logicalAliases = new HashSet<>();
         if (logicalFallback != null) {
             for (String logical : LOGICAL_FONTS) {
-                mapper.getAliases().put(logical, logicalFallback);
+                logicalAliases.add(logical);
                 for (String style : LOGICAL_STYLES) {
-                    mapper.getAliases().put(logical + "." + style, logicalFallback);
+                    logicalAliases.add(logical + "." + style);
                 }
             }
+            logicalAliases.forEach(alias -> mapper.getAliases().put(alias, logicalFallback));
         }
 
         BaseFont cjkBaseFont = cjkFallbackName == null ? null : loadBaseFont(mapper, cjkFallbackName, verifiedCache);
         BaseFont defaultBaseFont = logicalFallback == null ? null : loadBaseFont(mapper, logicalFallback, verifiedCache);
         return new ResolvedMapper(mapper, cjkFallbackName, latinFallbackName, cjkBaseFont, defaultBaseFont,
-                                  verifiedCache);
+                                  verifiedCache, logicalAliases);
     }
 
     private static String findFallback(DefaultFontMapper mapper, String[] candidates, int sampleCodePoint,
@@ -258,15 +260,18 @@ final class PdfExport {
         private final Map<String, BaseFont> verifiedFonts;
         private final Map<String, Font> physicalFonts = new HashMap<>();
         private final List<String> fallbackKeys;
+        private final Set<String> logicalAliases;
 
         ResolvedMapper(DefaultFontMapper delegate, String cjkFallbackName, String latinFallbackName,
-                       BaseFont cjkBaseFont, BaseFont defaultBaseFont, Map<String, BaseFont> verifiedFonts) {
+                       BaseFont cjkBaseFont, BaseFont defaultBaseFont, Map<String, BaseFont> verifiedFonts,
+                       Set<String> logicalAliases) {
             this.delegate = delegate;
             this.cjkFallbackName = cjkFallbackName;
             this.latinFallbackName = latinFallbackName;
             this.cjkBaseFont = cjkBaseFont;
             this.defaultBaseFont = defaultBaseFont;
             this.verifiedFonts = verifiedFonts;
+            this.logicalAliases = logicalAliases;
             var ordered = new LinkedHashSet<String>();
             if (cjkFallbackName != null) ordered.add(cjkFallbackName);
             if (latinFallbackName != null) ordered.add(latinFallbackName);
@@ -288,7 +293,8 @@ final class PdfExport {
             }
             for (String key : keys) {
                 if (key == null || key.isEmpty()) continue;
-                DefaultFontMapper.BaseFontParameters params = delegate.getBaseFontParameters(key);
+                DefaultFontMapper.BaseFontParameters params = font.getStyle() != Font.PLAIN && logicalAliases.contains(key)
+                    ? delegate.getMapper().get(key) : delegate.getBaseFontParameters(key);
                 BaseFont bf = createBaseFont(params);
                 if (bf != null) return bf;
             }
@@ -298,7 +304,7 @@ final class PdfExport {
         @Override public BaseFont awtToPdf(Font font) {
             if (font instanceof MappedRunFont run) return run.pdfFont;
             if (font != null) {
-                BaseFont mapped = lookupMapped(font);
+                BaseFont mapped = resolveCached(font);
                 if (mapped != null) return mapped;
                 // Never fall back to iText's unembedded Type1 WinAnsi Helvetica/Times/Courier
                 // when an OS-specific font name (e.g. Microsoft YaHei on Linux) is absent.
@@ -313,13 +319,14 @@ final class PdfExport {
 
         private static List<String> styledCandidates(String baseKey, Font requested) {
             if (requested.isBold() && requested.isItalic()) {
-                return List.of(baseKey + " Bold Italic", baseKey + " Bold", baseKey + " Italic", baseKey);
+                return List.of(baseKey + " Bold Italic", baseKey + " Bold Oblique", baseKey + " Bold",
+                               baseKey + " Italic", baseKey + " Oblique", baseKey);
             }
             if (requested.isBold()) {
                 return List.of(baseKey + " Bold", baseKey);
             }
             if (requested.isItalic()) {
-                return List.of(baseKey + " Italic", baseKey);
+                return List.of(baseKey + " Italic", baseKey + " Oblique", baseKey);
             }
             return List.of(baseKey);
         }
@@ -360,7 +367,7 @@ final class PdfExport {
             String key = font.getFontName() + "|" + font.getName() + "|" + font.getStyle();
             return awtFontCache.computeIfAbsent(key, k -> {
                 BaseFont mapped = lookupMapped(font);
-                return mapped == null ? defaultBaseFont : mapped;
+                return mapped == null && font.getStyle() == Font.PLAIN ? defaultBaseFont : mapped;
             });
         }
     }

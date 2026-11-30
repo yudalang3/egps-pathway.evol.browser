@@ -50,6 +50,12 @@ replay_equal <- function(actual, expected, tolerance = 0) {
   identical(actual, expected)
 }
 
+normalize_replay_source <- function(source) {
+  if (!is.list(source) || is.null(names(source))) return(source)
+  if (is.null(source[["limits"]])) source[["limits"]] <- NULL
+  source[sort(names(source))]
+}
+
 verify_replay_layers <- function(actual, fixture) {
   expected <- fixture$layers
   name <- fixture$name
@@ -59,8 +65,10 @@ verify_replay_layers <- function(actual, fixture) {
       tolerance <- if (key %in% c("source", "cells")) 0 else replay_geometry_tol
       value <- actual[[i]][[key]]
       reference <- expected[[i]][[key]]
-      if (key == "source" && is.list(value) && is.list(reference))
-        value <- value[names(reference)]
+      if (key == "source") {
+        value <- normalize_replay_source(value)
+        reference <- normalize_replay_source(reference)
+      }
       if (!replay_equal(value, reference, tolerance))
         stop(name, ": layer ", i, " field ", key, " differs", call. = FALSE)
     }
@@ -73,7 +81,7 @@ verify_replay_layers <- function(actual, fixture) {
     for (k in extra_non_null) {
       val <- actual[[i]][[k]]
       allowed <- (k == "fill" && !is.null(expected[[i]]$fill_color) && identical(val, expected[[i]]$fill_color)) ||
-        (k == "line_thickness" && expected[[i]]$type %in% c("text", "free_heatmap") && identical(as.numeric(val), 0)) ||
+        (k == "line_thickness" && expected[[i]]$type %in% c("text", "free_heatmap") && replay_equal(val, 0)) ||
         (k == "line_type" && expected[[i]]$type %in% c("text", "free_heatmap") && identical(val, "solid"))
       if (!allowed) unexpected <- c(unexpected, k)
     }

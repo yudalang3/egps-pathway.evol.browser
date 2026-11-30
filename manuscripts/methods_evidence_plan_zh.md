@@ -34,7 +34,7 @@
 - `free_text` 含多行换行符 `\n` 的边界：当前 `FreeShapes.quote()` 会转义 `\n`，但 `FreeShapes.draw()` 使用 AWT `drawString()` 单行绘制，须在实验前明确限定为单行文本或先完成代码修复（见 [audit_checklist_zh.md](audit_checklist_zh.md) `BLK-05`）；
 - 未复制的 GUI 编辑不会进入 R 对象；重新 `print()` 后未保存编辑丢失；窗口 `Export` 与 R 端 `export()` 在对象尚未同步时输出对应各自状态。
 
-**重放参照与验收状态**。[Java 夹具](../rPackage/java/src/test/java/api/rpython/yytree/FreeShapeEditorTest.java) 从生产 `exportSnapshot()` 生成参照图，并独立保留编辑器的 R 代码。夹具覆盖九类图元、三种坐标模式、吸附、重排前后、空列表及热图边界。[包内检查](../rPackage/tests/testthat/test-free-shape-editor.R) 对全部 17 组执行语法、RDS 和属性检查。Windows 与 WSL2 Ubuntu 22.04 的[完整重放](../scripts/test_yytree_free_shapes_replay.R)均通过 17/17，几何逐值绝对差在 `1e-12` 以内，吸附绝对差在 `1e-9` 以内，PNG 的 MD5 全等且像素差为 0。主夹具使用单行 Unicode 和转义字符串，多行 `free_text` 由 BLK-05 跟踪。
+**重放参照与验收状态**。[Java 夹具](../rPackage/java/src/test/java/api/rpython/yytree/FreeShapeEditorTest.java) 从生产 `exportSnapshot()` 生成参照图，并独立保留编辑器的 R 代码。夹具覆盖九类图元、三种坐标模式、吸附、重排前后、空列表及热图边界。[包内检查](../rPackage/tests/testthat/test-free-shape-editor.R) 对全部 17 组执行语法、RDS 和属性检查。热图 `source` 双向比较完整字段和数值，缺省范围与显式 `null` 等价。Windows 与 WSL2 Ubuntu 22.04 的[完整重放](../scripts/test_yytree_free_shapes_replay.R)均通过 17/17，几何逐值绝对差在 `1e-12` 以内，吸附绝对差在 `1e-9` 以内，PNG 的 MD5 全等且像素差为 0。主夹具使用单行 Unicode 和转义字符串，多行 `free_text` 由 BLK-05 跟踪。
 
 ### 2.2 坐标、序列化与树数据
 
@@ -129,7 +129,7 @@ $$
 ## 5. 架构、跨平台分发、输出与归档
 
 - **运行时与缓存响应性**：复用 [test_yytree_lifecycle.R](../scripts/test_yytree_lifecycle.R) 验证重复配置、关窗重开、主动退出、崩溃自动恢复、R 异常退出进程清理及 R 对象保留。响应性分开测量 JVM 冷/热启动、首次布局、绘制、缩放/悬停、`ViewCache` 命中期间底层树零重绘（校验交互延迟）及代码生成耗时；记录堆/栈内存与输入规模（如 100 / 1,000 / 5,000 叶），不预设独立 JVM 必然更快或更省内存。
-- **跨平台安装与字体导出（`BLK-02`）**。[PDF 导出实现](../rPackage/java/src/main/java/api/rpython/yytree/PdfExport.java) 按缺字区段选择可嵌入字体，保留可绘制区段的原字体。显式字体目录优先于系统中的同名映射。Windows 11 与 WSL2 Ubuntu 22.04 使用 R 4.5.2 和发行包内置 Java 25.0.4.1，均通过独立安装、`R CMD check`、生命周期、审计、29 对双语示例及 10 组 PDF/SVG/PPTX 结构与文字验证。两平台均提取出完整的 `Aא中B`。像素证据覆盖 PDF，最高平均误差分别为 `0.00255` 和 `0.00285`。macOS ZIP 路径解析已有单测，ARM64 原生测试等待 [跨平台工作流](../.github/workflows/yytree-cross-platform.yml) 核验。正文应区分 MTV-GUI 的宿主导出范围与 `yytree` 的三种导出格式。
+- **跨平台安装与字体导出（`BLK-02`）**。[PDF 导出实现](../rPackage/java/src/main/java/api/rpython/yytree/PdfExport.java) 按缺字区段选择可嵌入字体，保留可绘制区段的原字体。显式字体目录优先于系统中的同名映射。找不到请求字体时，粗体与斜体仍由真实字面或合成样式呈现。样式回归直接读取目标中文字形的 PDF 字体、描边模式与文字矩阵。Windows 11 与 WSL2 Ubuntu 22.04 使用 R 4.5.2 和发行包内置 Java 25.0.4.1，均通过独立安装、`R CMD check`、生命周期、审计、29 对双语示例及 10 组 PDF/SVG/PPTX 结构与文字验证。两平台均提取出完整的 `Aא中B`。像素证据覆盖 PDF，最高平均误差分别为 `0.00255` 和 `0.00298`。macOS ZIP 路径解析已有单测，ARM64 原生测试等待 [跨平台工作流](../.github/workflows/yytree-cross-platform.yml) 核验。正文应区分 MTV-GUI 的宿主导出范围与 `yytree` 的三种导出格式。
 - **归档与复现**：每次实验固定软件版本/提交哈希、eGPS2 依赖构建、输入数据与许可、操作脚本、环境信息、输出与判定标准。原始材料放 `orig_matrials/`，脚本放 `scripts/`，日志放 `logs/`，临时产物放 `temp/`；投稿前整理包含 GitHub Release / Zenodo 归档包与一键复现指引的最小可复现材料包。
 
 ## 6. 论文结构与候选图
