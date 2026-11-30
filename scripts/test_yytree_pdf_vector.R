@@ -11,6 +11,15 @@ tryCatch({
   mixed <- yytree("('A\u05d0\u4e2dB':1,'\u4e2d\u6587':2);", width = 800, height = 600) +
     yytree::layout(name = "circ_align") + leaf_labels(font_family = "Arial")
   export(mixed, file.path(out, "mixed-script.pdf"))
+  ml_plot <- yytree("((A:1,B:2):1,C:3);", width = 900, height = 650) +
+    leaf_labels() +
+    free_text(80, 90, "Left line 1\n\nLeft 中文 3", mode = "pixel", locator = "left", gap = 0, size = 18) +
+    free_text(450, 260, "Center line 1\nCenter wider 中文 2", mode = "pixel", locator = "center", size = 18) +
+    free_text(820, 420, "Right 1\nRight longer 中文 2", mode = "pixel", locator = "right", gap = 0, size = 18)
+  export(ml_plot, file.path(out, "multiline-text.pdf"))
+  export(ml_plot, file.path(out, "multiline-text.svg"))
+  export(ml_plot, file.path(out, "multiline-text.pptx"))
+  yytree:::.runtime_request("renderPng", yytree:::.scene_json(ml_plot), file.path(out, "multiline-text.png"))
   tree <- "((中文:1,English:2):1,Long_leaf_label:3);"
   names <- yytree(tree)$tree$labels
   categories <- data.frame(name = names, group = c("one", "two", "one"))

@@ -2,7 +2,8 @@ replay_names <- c(
   "nine_shapes_modes_snap_zorder", "zorder_before_reorder", "empty_list",
   "heatmap_all_na", "heatmap_equal_limits", "heatmap_extreme_limits",
   paste0("heatmap_stops_", c(2, 3, 4, 6, 7, 8, 9, 16, 256)),
-  "heatmap_rgba_ramp", "heatmap_single_na"
+  "heatmap_rgba_ramp", "heatmap_single_na",
+  "multiline_free_text"
 )
 replay_geometry_tol <- 1e-12
 replay_snap_tol <- 1e-9
@@ -10,7 +11,7 @@ replay_snap_tol <- 1e-9
 verify_replay_manifest <- function(fixtures) {
   names <- vapply(fixtures, function(fx) fx$name, "")
   if (length(names) != length(replay_names) || anyDuplicated(names) || !setequal(names, replay_names))
-    stop("Expected exactly the 17 unique replay scenarios", call. = FALSE)
+    stop("Expected exactly the 18 unique replay scenarios", call. = FALSE)
   names
 }
 
@@ -20,6 +21,7 @@ verify_replay_evidence <- function(fixtures, audit_path) {
   audit <- jsonlite::fromJSON(audit_path)
   if (!isTRUE(audit$fixture_count == length(replay_names)) ||
       !isTRUE(audit$legacy_heatmap_rejected) || !isTRUE(audit$unsaved_edit_isolated_from_scene) ||
+      !isTRUE(audit$blk05_multiline_verified) || !isTRUE(audit$blk05_control_chars_rejected) ||
       !identical(audit$empty_list_code, "# No free shapes"))
     stop("Java replay audit did not pass", call. = FALSE)
   for (fx in fixtures) {

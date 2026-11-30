@@ -30,8 +30,9 @@ def inspect(stream, resources, reader, seen):
     return counts
 
 
-files = sorted(Path("temp/yytree-pdf-vector").glob("*.pdf"))
-assert len(files) == 10
+root = Path("temp/yytree-pdf-vector")
+files = [root / f"{i}.pdf" for i in range(1, 11)]
+assert all(p.is_file() for p in files), "Expected 1.pdf..10.pdf"
 for path in files:
     reader = PdfReader(path)
     page = reader.pages[0]
@@ -49,3 +50,12 @@ for path in files:
             point = (int(x * actual.width), int(y * actual.height))
             assert max(abs(a-b) for a,b in zip(actual.getpixel(point), reference.getpixel(point))) < 8
     print(path.name, counts, "embedded Unicode fonts; zero raster images")
+multiline_pdf = root / "multiline-text.pdf"
+if multiline_pdf.is_file():
+    reader = PdfReader(multiline_pdf)
+    page = reader.pages[0]
+    inspect(page.get_contents(), page["/Resources"], reader, set())
+    extracted = page.extract_text() or ""
+    for line in ("Left line 1", "Left 中文 3", "Center line 1", "Center wider 中文 2", "Right 1", "Right longer 中文 2"):
+        assert line in extracted, (multiline_pdf, line)
+    print(multiline_pdf.name, "multiline embedded Unicode fonts; zero raster images")

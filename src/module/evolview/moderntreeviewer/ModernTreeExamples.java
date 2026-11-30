@@ -62,7 +62,7 @@ final class ModernTreeExamples {
     static List<String> resources() {
         var files = new java.util.ArrayList<String>();
         for (Example example : ALL) files.add(example.file());
-        files.addAll(List.of("10-node-styles.tsv", "SOURCES.txt", "APE-DATA-GPL-2.txt"));
+        files.addAll(List.of("10-node-styles.tsv", "SOURCES.txt", "APE-DATA-GPL-3.txt"));
         return List.copyOf(files);
     }
 
@@ -137,6 +137,6 @@ final class ModernTreeExamples {
     private static String apeDataNotes() {
         return "# Documentation: https://emmanuelparadis.r-universe.dev/ape/doc/manual.html\n"
                 + "# Upstream: https://github.com/emmanuelparadis/ape\n"
-                + "# Data license: GPL-2 (selected from ape's GPL-2 | GPL-3); see APE-DATA-GPL-2.txt. Credit: ape authors and the cited data authors.\n";
+                + "# Data license: GPL-3 (selected from ape's GPL-2 | GPL-3 for Apache-2.0 compatibility); see APE-DATA-GPL-3.txt. Credit: ape authors (Emmanuel Paradis et al.) and the cited data authors.\n";
     }
 }

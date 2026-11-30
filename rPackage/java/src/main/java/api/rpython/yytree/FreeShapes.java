@@ -39,11 +39,31 @@ final class FreeShapes {
     void setPoint(JSONObject l, String x, String y, Point2D p) { l.put(x,p.getX()/unit(l,true));l.put(y,p.getY()/unit(l,false)); }
     void setPoint(JSONObject l, String key, int index, Point2D p) { l.getJSONArray(key).set(index,pair(p.getX()/unit(l,true),p.getY()/unit(l,false))); }
     Font font(JSONObject l) { return canvas.labelFont.deriveFont((float)n(l,"size",12)); }
+    static String normalizeAndValidateText(String raw) {
+        if (raw == null) throw new IllegalArgumentException("free_text text must be a non-null string.");
+        String normalized = raw.replace("\r\n", "\n").replace('\r', '\n');
+        for (int i = 0; i < normalized.length(); ) {
+            int cp = normalized.codePointAt(i);
+            if (cp != '\n' && Character.isISOControl(cp))
+                throw new IllegalArgumentException("free_text text cannot contain tabs or control characters other than line breaks (\\n).");
+            i += Character.charCount(cp);
+        }
+        return normalized;
+    }
+    static String[] textLines(String text) {
+        return normalizeAndValidateText(text).split("\n", -1);
+    }
+    private static double alignedX(double anchorX, double width, double gap, String locator) {
+        return anchorX + switch (locator) { case "right" -> -width - gap; case "center" -> -width / 2.0; default -> gap; };
+    }
     Rectangle2D textBounds(JSONObject l) {
         var metrics=canvas.metricsHost.getFontMetrics(font(l));
-        double w=metrics.stringWidth(l.getString("text")),x=value(l,"x",true),y=value(l,"y",false),gap=n(l,"gap",10);
-        x+=switch(l.getString("locator")){case "right"->-w-gap;case "center"->-w/2;default->gap;};
-        return new Rectangle2D.Double(x,y-metrics.getAscent(),Math.max(1,w),metrics.getHeight());
+        String[] lines=textLines(l.getString("text"));
+        double maxW=0;
+        for(String line:lines)maxW=Math.max(maxW,metrics.stringWidth(line));
+        double x=alignedX(value(l,"x",true),maxW,n(l,"gap",10),l.getString("locator"));
+        double y=value(l,"y",false);
+        return new Rectangle2D.Double(x,y-metrics.getAscent(),Math.max(1,maxW),Math.max(1,lines.length*(double)metrics.getHeight()));
     }
     Path2D curve(JSONObject l,String key) {
         JSONArray ps=l.getJSONArray(key);Point2D a=point(l,ps.getJSONArray(0)),b=point(l,ps.getJSONArray(1)),c=point(l,ps.getJSONArray(2)),d=point(l,ps.getJSONArray(3));
@@ -123,7 +143,7 @@ final class FreeShapes {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             Color fill=YyTreeBridge.color(l.getString("fill_color")),line=YyTreeBridge.color(l.getString("line_color"));
             String type=l.getString("type");g.setStroke(stroke(l));
-            if(type.equals("text")){if(fill!=null){g.setFont(font(l));g.setColor(fill);g.drawString(l.getString("text"),(float)textBounds(l).getX(),(float)value(l,"y",false));}return;}
+            if(type.equals("text")){if(fill!=null){Font f=font(l);g.setFont(f);g.setColor(fill);FontMetrics metrics=canvas.metricsHost.getFontMetrics(f);String[] lines=textLines(l.getString("text"));double anchorX=value(l,"x",true),anchorY=value(l,"y",false),gap=n(l,"gap",10);String locator=l.getString("locator");double lineHeight=metrics.getHeight();for(int i=0;i<lines.length;i++){String rowText=lines[i];if(rowText.isEmpty())continue;double lineX=alignedX(anchorX,metrics.stringWidth(rowText),gap,locator);g.drawString(rowText,(float)lineX,(float)(anchorY+i*lineHeight));}}return;}
             if(type.equals("free_heatmap")){
                 if(vectorHeatmaps) {
                     JSONArray cells=l.getJSONArray("cells");

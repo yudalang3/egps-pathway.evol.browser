@@ -27,9 +27,17 @@ test_that("free heatmap retains reproducible source data", {
   expect_silent(.scene_json(yytree("(A:1,B:1);") + free_heatmap(0, 0, 1, 1, values)))
 })
 
-test_that("all 17 editor scenarios replay their layers and round-trip through RDS", {
+test_that("free_text normalizes line breaks and rejects tabs and other control characters", {
+  multi <- free_text(.1, .2, "Line 1\r\nLine 2\rLine 3", locator = "center")
+  expect_identical(multi$text, "Line 1\nLine 2\nLine 3")
+  for (bad in c("a\tb", "a\x01b", "a\x7fb", "a\u0085b")) {
+    expect_error(free_text(.1, .2, bad), "control characters|tabs")
+  }
+})
+
+test_that("all 18 editor scenarios replay their layers and round-trip through RDS", {
   fixtures <- jsonlite::fromJSON(test_path("fixtures", "free-shape-roundtrip.json"), simplifyVector = FALSE)
-  expect_length(verify_replay_manifest(fixtures), 17L)
+  expect_length(verify_replay_manifest(fixtures), 18L)
   base_plot <- yytree("(A:1,B:2);", width = 1000, height = 800)
   base_snapshot <- serialize(base_plot, NULL)
   rds <- tempfile(fileext = ".rds")
@@ -48,15 +56,16 @@ test_that("all 17 editor scenarios replay their layers and round-trip through RD
     expect_error(verify_replay_layers(actual, fixture), NA)
   }
 
-  expect_error(verify_replay_manifest(list()), "17 unique")
-  expect_error(verify_replay_manifest(fixtures[-1]), "17 unique")
-  expect_error(verify_replay_manifest(c(fixtures[-1], fixtures[2])), "17 unique")
+  expect_error(verify_replay_manifest(list()), "18 unique")
+  expect_error(verify_replay_manifest(fixtures[-1]), "18 unique")
+  expect_error(verify_replay_manifest(c(fixtures[-1], fixtures[2])), "18 unique")
   expect_error(verify_replay_evidence(fixtures, tempfile()), "Missing Java replay audit")
   for (i in seq_along(fixtures)) fixtures[[i]]$java_snapshot_png <- rds
   audit <- tempfile(fileext = ".json")
   on.exit(unlink(audit), add = TRUE)
-  jsonlite::write_json(list(fixture_count = 17L, legacy_heatmap_rejected = TRUE,
-    unsaved_edit_isolated_from_scene = TRUE, empty_list_code = "# No free shapes"),
+  jsonlite::write_json(list(fixture_count = 18L, legacy_heatmap_rejected = TRUE,
+    unsaved_edit_isolated_from_scene = TRUE, blk05_multiline_verified = TRUE,
+    blk05_control_chars_rejected = TRUE, empty_list_code = "# No free shapes"),
     audit, auto_unbox = TRUE)
   fixtures[[1]]$checks$zorder_probe <- NULL
   expect_error(verify_replay_evidence(fixtures, audit), "Z-order probe")

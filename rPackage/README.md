@@ -120,7 +120,7 @@ Newick 名称中的空格、Unicode、引号及引号内的标点会保留；例
 
 对齐不改变真实枝长。画布不足以容纳标签、轨道和图例时会提示增大尺寸。
 
-拱形布局 5、6 的底部开放，不是闭合圆环。标签和注释厚度只在顶部及左右预留，底部仅为端点标签和节点标记留出空间，避免多重注释将核心树压缩。拱顶仍根据可用宽高适配。
+拱形布局 5、6 的底部开放，不是闭合圆环。标签和注释厚度只在顶部及左右预留，底部仅为端点标签和节点标记留出空间，避免多重注释将核心树压缩。拱顶仍根据可用宽高适配。当整棵树枝长全为零时，`arch`（`code = 5`）保持真实枝长为 0 并将节点绘于竖直中轴（`r = 0`）；`arch_align`（`code = 6`）同样保留真实零枝长与中轴节点位置，同时以 `outer = archRadius` 将虚线对齐线沿外法向延至完整拱形外轮廓（与 `rect` / `rect_align` 语义对称）。
 
 `leaf_labels(gap_length = 6)` 控制节点符号外缘到标签区域的间距，单位为逻辑像素，允许 0 和小数。区域跟随各自的真实 tip；对齐布局从虚线延长后的 tip 起算，因此倾斜树标签不会再隔着绘图区的额外留白。
 
@@ -209,7 +209,7 @@ print(y)
 
 `free_arrow()` 支持 `head_style = "open"`（默认线形）或 `"filled"`（实心三角形）。`head_length`、`head_width` 使用逻辑像素，默认 NULL 时随线宽增长；短箭头自动等比收小箭头尖，虚线仅作用于箭杆。例如粗绿色箭头可用 `free_arrow(.08, .5, .11, .44, line_color = "green", line_thickness = 5, head_style = "filled")`。编辑器新建箭头默认实心风格。
 
-坐标原点在完整逻辑画布左上角，x 向右、y 向下。`mode = "relative"` 以画布宽高为 1；`"percent"` 以宽高为 100；`"pixel"` 使用逻辑像素，不自动猜测单位。椭圆以中心定位，矩形和自由热图以左上角定位。贝塞尔曲线使用四行两列控制点；色带的两组控制点都按起点到终点的同向顺序给出。自由热图直接放置矩阵，不按叶名匹配。
+坐标原点在完整逻辑画布左上角，x 向右、y 向下。`mode = "relative"` 以画布宽高为 1；`"percent"` 以宽高为 100；`"pixel"` 使用逻辑像素，不自动猜测单位。`free_text()` 以第一行文字的基线作为 `y` 定位，支持 `\n` 多行文本（自动将 `\r\n`/`\r` 规范化为 `\n`；空行保留行高间隔，每行分别按 `locator` 对齐），并在 R 端、JSON 场景加载和交互式 `JTextArea` 属性编辑器中统一拒绝 `\t` 等其他控制字符。椭圆以中心定位，矩形和自由热图以左上角定位。贝塞尔曲线使用四行两列控制点；色带的两组控制点都按起点到终点的同向顺序给出。自由热图直接放置矩阵，不按叶名匹配。
 
 文字、线宽和节点大小以逻辑像素计算。颜色支持 R 命名色、`#RRGGBB`、`#RRGGBBAA`；`NA` 关闭填充或描边。高亮背景会限制为较淡的透明度，使树枝保持可读。
 
@@ -259,4 +259,10 @@ SVG 使用 eGPS2 提供的 Apache Batik 1.20 共享导出器。请将 `config_yy
 SVG 验证：`check_yytree_svg_vector.cjs` 可传浏览器路径，`check_yytree_svg_pixels.py` 将 10 张浏览器截图与 PNG 对照。
 
 PPTX 本地适配：保留现有 POI/JAR，修正绘图状态隔离与文字变换，标签、图例、自由文字及节点/分支注释使用可编辑文本框；自由热图逐格输出矢量。字体不嵌入，跨机器可能替换。验收脚本：test_yytree_pdf_vector.R、render_yytree_pptx.ps1（本机PowerPoint）、check_yytree_pptx.py。原PPTX限制以通过本机实际渲染的案例为准，不保证任意字体/平台。
+
+## License & third-party isolation / 许可证与第三方数据隔离
+
+`yytree` (both R code and the bundled `inst/java/yytree-bridge.jar` Java sources) is licensed under **Apache License 2.0** (matching `DESCRIPTION: License: Apache License (== 2.0)`). It declares a standard CRAN runtime `Imports: ape` (`GPL-2 | GPL-3`, compatible with Apache-2.0 under `GPL-3`) and bundles **no GPL data files** or MTV example datasets. Bundled `ape` datasets (`04-bird-orders.nwk`, `05-hiv-sequences.nwk`) reside exclusively in the Modern Tree View module resources under `GPL-3` (with `APE-DATA-GPL-3.txt` and `SOURCES.txt`) and are checked out of `yytree` distribution archives by `scripts/check_yytree_archives.py` and `scripts/check_license_compliance.py`. Any manuscript reproduction bundle that includes external or `ape`-derived datasets must store them in a dedicated `data/` directory with per-dataset `SOURCES.txt`/license files, separate from software distribution archives.
+
+`yytree`（含 R 代码与 `inst/java/yytree-bridge.jar` 中的 Java 源码）采用 **Apache License 2.0** 许可（与 `DESCRIPTION` 一致），仅通过 CRAN 标准 `Imports: ape`（上游 `GPL-2 | GPL-3`，在 `GPL-3` 下与 Apache-2.0 兼容）在运行时调用 `ape`，分发包自身不包含任何 GPL 数据文件或 MTV 示例资源。MTV 模块内的 `ape` 示例（`04-bird-orders.nwk`、`05-hiv-sequences.nwk`）作为独立聚合数据资源以 `GPL-3` 分发（附 `APE-DATA-GPL-3.txt` 与 `SOURCES.txt`），并由 `scripts/check_yytree_archives.py` 与 `scripts/check_license_compliance.py` 强制校验不会进入 `yytree` 分发包。论文投稿复现归档如包含衍生树数据，须独立放在标明来源与许可的 `data/` 目录中，与软件包分发归档隔离。
 

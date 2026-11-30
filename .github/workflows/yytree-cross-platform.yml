@@ -80,6 +80,7 @@ jobs:
         run: |
           python scripts/test_yytree_archives.py
           python scripts/check_yytree_archives.py temp/ci-check/yytree_*.tar.gz
+          python scripts/check_license_compliance.py
 
       - name: Record pending integration
         if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] == ''

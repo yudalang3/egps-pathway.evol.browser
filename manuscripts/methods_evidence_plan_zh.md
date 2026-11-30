@@ -1,6 +1,6 @@
 # MBE Methods：证据与论文组织计划
 
-更新日期：2026-11-27。当前阶段：研究设计与资料整理。下列实验尚未因本文档而执行，预期优势均为待验证主张；代码侧前置缺陷与版本核查统一由 [audit_checklist_zh.md](audit_checklist_zh.md) 跟踪。
+更新日期：2026-11-30。当前阶段：研究设计与资料整理。下列实验尚未因本文档而执行，预期优势均为待验证主张；代码侧前置缺陷与版本核查统一由 [audit_checklist_zh.md](audit_checklist_zh.md) 跟踪。
 
 ## 1. 核心问题与证据安排
 
@@ -31,10 +31,10 @@
 同时必须覆盖的边界用例：
 - 旧热图缺失 `source` 矩阵时拒绝生成完整代码；
 - 删除全部自由图元时 `FreeShapes.code()` 返回 `"# No free shapes"` 且禁用 `Copy code`，记录脚本清空流程；
-- `free_text` 含多行换行符 `\n` 的边界：当前 `FreeShapes.quote()` 会转义 `\n`，但 `FreeShapes.draw()` 使用 AWT `drawString()` 单行绘制，须在实验前明确限定为单行文本或先完成代码修复（见 [audit_checklist_zh.md](audit_checklist_zh.md) `BLK-05`）；
+- `free_text` 含多行换行符 `\n` 与控制字符的边界（已由 `BLK-05` 闭环）：R 与 Java 端将 `\r\n`/`\r` 规范化为 `\n`，拒绝 `\t` 及其他 ISO 控制字符；`FreeShapes.textBounds()`/`draw()` 按行计算包围盒与逐行绘制，`FreeShapeEditor` 使用 `JTextArea` 创建与编辑多行文本，并已纳入 18 组重放夹具与 PDF/SVG/PPTX 导出结构及像素验证；
 - 未复制的 GUI 编辑不会进入 R 对象；重新 `print()` 后未保存编辑丢失；窗口 `Export` 与 R 端 `export()` 在对象尚未同步时输出对应各自状态。
 
-**重放参照与验收状态**。[Java 夹具](../rPackage/java/src/test/java/api/rpython/yytree/FreeShapeEditorTest.java) 从生产 `exportSnapshot()` 生成参照图，并独立保留编辑器的 R 代码。夹具覆盖九类图元、三种坐标模式、吸附、重排前后、空列表及热图边界。[包内检查](../rPackage/tests/testthat/test-free-shape-editor.R) 对全部 17 组执行语法、RDS 和属性检查。热图 `source` 双向比较完整字段和数值，缺省范围与显式 `null` 等价。Windows 与 WSL2 Ubuntu 22.04 的[完整重放](../scripts/test_yytree_free_shapes_replay.R)均通过 17/17，几何逐值绝对差在 `1e-12` 以内，吸附绝对差在 `1e-9` 以内，PNG 的 MD5 全等且像素差为 0。主夹具使用单行 Unicode 和转义字符串，多行 `free_text` 由 BLK-05 跟踪。
+**重放参照与验收状态**。[Java 夹具](../rPackage/java/src/test/java/api/rpython/yytree/FreeShapeEditorTest.java) 从生产 `exportSnapshot()` 生成参照图，并独立保留编辑器的 R 代码。夹具覆盖九类图元、三种坐标模式、吸附、重排前后、空列表、热图边界及多行 `free_text`（`multiline_free_text`）。[包内检查](../rPackage/tests/testthat/test-free-shape-editor.R) 对全部 18 组执行语法、RDS 和属性检查。热图 `source` 双向比较完整字段和数值，缺省范围与显式 `null` 等价。Windows 11 的[完整重放](../scripts/test_yytree_free_shapes_replay.R)通过 18/18，几何逐值绝对差在 `1e-12` 以内，吸附绝对差在 `1e-9` 以内，PNG 的 MD5 全等且像素差为 0；多行 `free_text` 亦已在独立 PDF/SVG/PPTX 导出检查（[check_yytree_exports_structural.py](../scripts/check_yytree_exports_structural.py)）中通过（PDF 平均像素误差 `0.00377`）。（WSL2 Linux 此前通过前 17 组，第 18 组待在 Linux 例行复跑同步。）
 
 ### 2.2 坐标、序列化与树数据
 
@@ -80,7 +80,7 @@ $$
 
 测试单叶/少叶、多分叉、平衡树、不平衡树、不同根到叶距离与全零枝长树，重点验证：
 - **跨拱连续性与窄画布。** 对称和非对称树已用于验证六种轮廓区间、斜弧文字、标注净空、隐藏标签时的装饰边界、等比缩放和 MTV-GUI SVG 导出。`yytree` 的 `arch` 和 `arch_align` 已用仓内既有 bridge JAR 通过不同纵横比下的枝端衔接与对齐坐标检查。
-- **全零枝长与根入枝。** 直接调用共享拱形布局时，全零树绘于中轴。单节点或折叠根的正入枝不计入比例尺。MTV-GUI 入口在可见距离为零时切换到矩形 cladogram。`yytree` 仍以 `outer = 0` 计算全零树的 `arch_align`，此时虚线延长为零，显示策略待 `BLK-04` 确定。
+- **全零枝长与根入枝。** 直接调用共享拱形布局时，全零树绘于中轴。单节点或折叠根的正入枝不计入比例尺。MTV-GUI 入口在可见距离为零时切换到矩形 cladogram。在 `yytree` 侧（已由 `BLK-04` 闭环），`arch`（`code = 5`）保留真实零枝长并将全树绘于竖直中轴（`outer = 0`）；`arch_align`（`code = 6`）同样保留真实零枝长与中轴节点位置，同时以 `outer = archRadius` 将虚线对齐线沿外法向延至完整拱形外轮廓（与 `rect`/`rect_align` 对称），已写入 `YyTreeGeometryTest` 与 `test_yytree_audit.R` 回归验证。
 - **长标签与密集轨道。** 布局比较中检查外法线标签和注释轨道之间的重叠，以及 clade 高亮区域的贴合度。
 
 ### 3.3 对照与任务
@@ -121,7 +121,7 @@ $$
 | 候选方案 | 规模与数据形态 | 可追溯来源方向 | 最适合验证的主张 | 需核查的风险与工作量 |
 |---|---|---|---|---|
 | 候选 A：公开基因家族进化与多维功能注释（优先推荐） | 50–150 叶基因树 + 物种分类轨道 + 结构域/拷贝数/表达谱数值矩阵 | 选取已发表且公开 Newick 与注释表的基因家族或信号通路数据集（契合 MBE 分子进化读者群与本仓库通路/基因家族背景） | 一鱼两吃：同时覆盖 C1（自由图元箭头/高亮回传）、C2（多轨分类+热图+MRCA 标注）、C4（中等规模长叶名在拱形 vs 矩形/圆形中的空间与可读性） | 需筛选原始数据与许可完全开放的已发表文章，确保叶名一一对齐 |
-| 候选 B：基于仓内已溯源 HIV-1 group M 序列树（`ape::hivtree`）扩展元数据 | 193 叶真实序列树（Strimmer & Pybus 2001, *MBE*，已随 `ape` 溯源）+ 公开可核对亚型/采样注释 | 仓库内置 [05-hiv-sequences.nwk](../src/module/evolview/moderntreeviewer/examples/05-hiv-sequences.nwk) 及 [SOURCES.txt](../src/module/evolview/moderntreeviewer/examples/SOURCES.txt)（注意 GPL-2 归属） | C4（193 叶极适合量化拱形 vs 矩形/圆形的拥挤度、标签旋转比例与页宽利用）+ C6（响应性与矢量体积） | 需核实 193 条序列 ID 能否从公开数据库（如 Los Alamos HIV DB / GenBank）回溯真实元数据；否则仅宜作布局几何评测树而非完整多轨生物学案例 |
+| 候选 B：基于仓内已溯源 HIV-1 group M 序列树（`ape::hivtree`）扩展元数据 | 193 叶真实序列树（Strimmer & Pybus 2001, *MBE*，已随 `ape` 溯源）+ 公开可核对亚型/采样注释 | 仓库内置 [05-hiv-sequences.nwk](../src/module/evolview/moderntreeviewer/examples/05-hiv-sequences.nwk) 及 [SOURCES.txt](../src/module/evolview/moderntreeviewer/examples/SOURCES.txt)（按 `ape` 的 `GPL-2 \| GPL-3` 选用 `GPL-3` 归属） | C4（193 叶极适合量化拱形 vs 矩形/圆形的拥挤度、标签旋转比例与页宽利用）+ C6（响应性与矢量体积） | 需核实 193 条序列 ID 能否从公开数据库（如 Los Alamos HIV DB / GenBank）回溯真实元数据；否则仅宜作布局几何评测树而非完整多轨生物学案例 |
 | 候选 C：宏观物种/目级进化树 + 性状矩阵（兼测两阶段工作流） | 23–100 叶物种树（如公开脊椎动物/鸟类目级树）+ 生态/形态分类与连续性状矩阵 | 公开已发表树（如 `ape::bird.orders` 扩展或 VertLife / TimeTree 可溯源子集） | C3 + C1/C2：适合先演示 MTV-GUI Creative mode 从参考树图描摹或交互修树导出 Newick，再进入 `yytree` 多轨注释与自由图元排版 | 若叶数过少（如 23 叶），较难体现拱形布局在中大型树上的空间压缩优势 |
 
 仓库其余教学树与合成数据仅用于软件正确性与边界测试，不替代正式生物学应用案例。对已发表结论的重现须明确标注；可视化模式本身不直接证明功能因果或新生物学发现。
@@ -145,4 +145,4 @@ $$
 
 九类图元全集、边界/失败用例（如空列表、多行文本、零枝长）、三平台安装与导出回归、全量性能基准与 eGPS 2.x 版本增量审计表可放入补充材料；改变核心结论的结果保留在主文。图号和数量为当前组织建议，非期刊配额。
 
-`BLK-01`、`BLK-03` 已完成验收。`BLK-02` 已在 Windows 和 WSL2 Linux 复验，ARM64 macOS 原生验收仍待完成。跨平台工作流将证据上传为按平台和提交命名的 `yytree-native-*` 产物。下一阶段优先确定 `BLK-04`–`BLK-06` 的边界与 4.3 节生物学案例，再开展跨工具任务比较与布局评价。[核查清单](audit_checklist_zh.md)
+`BLK-01`、`BLK-03`、`BLK-04`、`BLK-05`、`BLK-06` 均已完成 Windows 侧源码修复与验收关闭。`BLK-02` 已在 Windows 和 WSL2 Linux 复验，ARM64 macOS 原生验收仍待完成。跨平台工作流将证据上传为按平台和提交命名的 `yytree-native-*` 产物。下一阶段优先锁定 4.3 节生物学案例（并在 Linux 复跑确认 `BLK-04`–`BLK-06`），再开展跨工具任务比较与布局评价。[核查清单](audit_checklist_zh.md)

@@ -2,16 +2,22 @@ $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $buildDirectory = 'out/production/egps-pathway.evol.browser'
 New-Item -ItemType Directory -Path $buildDirectory, 'temp', 'logs' -Force | Out-Null
-rg --files src -g '*.java' | Set-Content -Path 'temp/modern-tree-sources.txt' -Encoding utf8
+Get-ChildItem -LiteralPath src -Recurse -Filter '*.java' | ForEach-Object FullName | Set-Content -Path 'temp/modern-tree-sources.txt' -Encoding ASCII
 javac -encoding UTF-8 -d $buildDirectory -cp 'dependency-egps/*' '@temp/modern-tree-sources.txt'
 if ($LASTEXITCODE -ne 0) { throw 'Java compilation failed.' }
 $extensions = @('.svg', '.png', '.jpg', '.gif', '.ico', '.txt', '.properties', '.xml', '.json', '.html', '.fas', '.fasta', '.fa', '.nwk', '.tpv', '.tsv')
 $sourceRoot = (Resolve-Path 'src').Path
 Get-ChildItem -LiteralPath 'src/module' -Recurse -File | Where-Object { $_.Extension -in $extensions } | ForEach-Object {
-    $relative = [System.IO.Path]::GetRelativePath($sourceRoot, $_.FullName)
+    $relative = $_.FullName.Substring($sourceRoot.Length).TrimStart('\', '/')
     $target = Join-Path $buildDirectory $relative
     New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
     Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+}
+New-Item -ItemType Directory -Path (Join-Path $buildDirectory 'META-INF') -Force | Out-Null
+foreach ($meta in @('LICENSE', 'NOTICE')) {
+    if (Test-Path -LiteralPath $meta) {
+        Copy-Item -LiteralPath $meta -Destination (Join-Path $buildDirectory "META-INF/$meta") -Force
+    }
 }
 $tests = @(
     'module.evolview.moderntreeviewer.ModernTreeExamplesTest',

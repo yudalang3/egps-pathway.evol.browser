@@ -1,0 +1,59 @@
+egps-pathway.evol.browser and yytree
+Copyright 2024-2026 eGPS Development Team (Dalang Yu et al.)
+
+Software source code in this repository (including the Java modules under src/
+and the yytree R package under rPackage/) is licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+================================================================================
+THIRD-PARTY DATA RESOURCES (AGGREGATED EXAMPLE DATA — NOT APACHE-2.0)
+================================================================================
+
+1. Modern Tree View bundled example datasets from CRAN package ape (5.8-1):
+   - src/module/evolview/moderntreeviewer/examples/04-bird-orders.nwk
+   - src/module/evolview/moderntreeviewer/examples/05-hiv-sequences.nwk
+   - Archival source copies under orig_matrials/modern-tree-examples/
+     (bird.orders.rda, hivtree.newick.rda, DESCRIPTION)
+
+   Upstream project:
+     ape: Analyses of Phylogenetics and Evolution (version 5.8-1)
+     Authors: Emmanuel Paradis et al.
+     Repository: https://github.com/emmanuelparadis/ape
+     Dataset manual: https://emmanuelparadis.r-universe.dev/ape/doc/manual.html
+
+   Cited scientific sources:
+     - 04-bird-orders.nwk (ape::bird.orders):
+       Sibley, C. G. and Ahlquist, J. E. (1990). Phylogeny and Classification
+       of Birds: A Study in Molecular Evolution. Yale University Press, fig. 353.
+     - 05-hiv-sequences.nwk (ape::hivtree.newick):
+       Strimmer, K. and Pybus, O. G. (2001). Exploring the demographic history
+       of DNA sequences using the generalized skyline plot. Molecular Biology
+       and Evolution, 18(12):2298-2305.
+
+   License:
+     Redistributed as standalone aggregated example data resources under the
+     GNU General Public License version 3 (GPL-3), selected from ape's
+     "GPL-2 | GPL-3" dual-license options for Apache-2.0 compatibility.
+     The complete license text accompanies these examples at:
+     src/module/evolview/moderntreeviewer/examples/APE-DATA-GPL-3.txt
+     Detailed provenance is recorded in:
+     src/module/evolview/moderntreeviewer/examples/SOURCES.txt
+
+   Isolation:
+     These GPL-3 example datasets are NOT included in the yytree R package
+     source tarball (yytree_*.tar.gz), Windows binary archive (yytree_*.zip),
+     or yytree-bridge.jar. Inclusion in the Modern Tree View module JAR is
+     limited to standalone example data resources and does not alter the
+     Apache-2.0 license of the software source code.
+
+================================================================================
+THIRD-PARTY SOFTWARE DEPENDENCIES
+================================================================================
+
+- The yytree R package (Apache License == 2.0) declares a standard CRAN runtime
+  dependency `Imports: ape` (upstream license: GPL-2 | GPL-3, compatible with
+  Apache-2.0 under GPL-3) and bundles no GPL data or source files.
+- Third-party Java libraries in dependency-egps/ (including Apache Batik,
+  Apache POI, Apache Commons, FlatLaf, iText, MigLayout, PDFBox, SwingX, etc.)
+  retain their upstream LICENSE and NOTICE files under META-INF/ inside their
+  respective JARs.

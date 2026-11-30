@@ -35,7 +35,7 @@ Code \tab Name \tab Display\cr
 7 \tab \code{slant} \tab Slanted cladogram (topology only)
 }
 
-Layouts 1 through 6 draw real branch lengths. An arch has two straight sides joined by a semicircular top and remains open at the bottom. Arch layouts reserve label and annotation thickness above and beside the tree; below the open ends they reserve only the required label and node-marker clearance. The core arch is fitted to the remaining width and height. The aligned variants add dashed extensions to align tips on the layout's outer contour.
+Layouts 1 through 6 draw real branch lengths. An arch has two straight sides joined by a semicircular top and remains open at the bottom. Arch layouts reserve label and annotation thickness above and beside the tree; below the open ends they reserve only the required label and node-marker clearance. The core arch is fitted to the remaining width and height. The aligned variants add dashed extensions to align tips on the layout's outer contour. On all-zero branch-length trees, \code{arch} (code 5) retains zero branch lengths and draws all nodes on the central vertical spine (\eqn{r = 0}); \code{arch_align} (code 6) keeps the real nodes on the central spine and extends dashed alignment lines outward to the full arch outer contour (\code{outer = archRadius}), symmetric with \code{rect} and \code{rect_align}.
 }
 \subsection{Defaults and parameter compatibility}{
 \code{layout()} selects \code{code = 1}, equivalent to \code{name = "rect"}. The plot also uses this layout if no layout layer is added.

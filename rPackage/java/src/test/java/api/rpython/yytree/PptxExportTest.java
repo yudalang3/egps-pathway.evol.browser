@@ -23,7 +23,33 @@ public final class PptxExportTest {
             var expected=child.getTransform().transform(new Point2D.Double(10+width/2,20-metrics.getAscent()+height/2),null);
             if(expected.distance(text.getAnchor().getCenterX(),text.getAnchor().getCenterY())>.01)
                 throw new AssertionError("Text transform lost");
-            System.out.println("PPTX state isolation, editable text, transform and fractional font passed.");
         }
+        // BLK-05: multiline free_text draws separate editable XSLFTextBox per non-empty line with increasing Y.
+        var scene = com.alibaba.fastjson.JSON.parseObject("""
+            {"schema_version":1,"tree":{"labels":["A","B"],"root":3,"edges":[[3,1,1],[3,2,1]]},
+             "canvas":{"width":600,"height":400,"margins":[20,40,80,40]},
+             "layers":[{"type":"text","mode":"pixel","x":120,"y":100,"text":"First line\\n\\nThird 中文行","locator":"center","gap":0,"size":18,"fill_color":"#123456FF"}]}
+            """);
+        var panelRef = new java.util.concurrent.atomic.AtomicReference<YyTreeBridge.YyTreePanel>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> panelRef.set(new YyTreeBridge.YyTreePanel(scene)));
+        var panel = panelRef.get();
+        panel.prepare();
+        try(var ppt=new XMLSlideShow()) {
+            var group=ppt.createSlide().createGroup();
+            group.setAnchor(new Rectangle2D.Double(0,0,panel.logicalWidth,panel.logicalHeight));
+            group.setInteriorAnchor(new Rectangle2D.Double(0,0,panel.logicalWidth,panel.logicalHeight));
+            var g=new PptxExport.Drawing(group,ppt);
+            panel.freeShapes.draw(g, panel.layers.getFirst(), true);
+            g.dispose();
+            if(group.getShapes().size()!=2)
+                throw new AssertionError("Expected 2 text boxes for 2 non-empty lines, got "+group.getShapes().size());
+            var box1=(XSLFTextBox)group.getShapes().get(0);
+            var box2=(XSLFTextBox)group.getShapes().get(1);
+            if(!"First line".equals(box1.getText().trim()) || !"Third 中文行".equals(box2.getText().trim()))
+                throw new AssertionError("Multiline PPTX text mismatch: "+box1.getText()+" / "+box2.getText());
+            if(box2.getAnchor().getY() <= box1.getAnchor().getY() + 15)
+                throw new AssertionError("Multiline PPTX text boxes did not advance vertically");
+        }
+        System.out.println("PPTX state isolation, editable text, multiline text, transform and fractional font passed.");
     }
 }

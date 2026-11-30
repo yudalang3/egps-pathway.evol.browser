@@ -47,6 +47,13 @@ public final class FreeShapeEditorTest {
         // Single-line Unicode + escape text keeps BLK-03 replay decoupled from BLK-05 multiline rendering.
         JSONObject text=JSON.parseObject("{\"type\":\"text\",\"mode\":\"pixel\",\"x\":300,\"y\":100,\"text\":\"中文 \\\"title\\\" \\\\ path [ok]\",\"locator\":\"right\",\"gap\":7,\"size\":18,\"fill_color\":\"#12345680\"}");e.add(text);
         require(FreeShapes.quote("a\nb\tc").equals("\"a\\nb\\tc\""),"Quote control-char escaping failed");
+        require(FreeShapes.normalizeAndValidateText("a\r\nb\rc").equals("a\nb\nc"),"Line ending normalization failed");
+        for(String bad:new String[]{"a\tb","a\u0007b","a\u0085b"}){
+            boolean rejected=false;
+            try{FreeShapes.normalizeAndValidateText(bad);}catch(IllegalArgumentException expected){rejected=true;}
+            require(rejected,"Invalid control char accepted in free_text");
+        }
+        verifyMultilineText(p);
         Rectangle2D textBounds=g.shape(e.layers.getLast()).getBounds2D();Point2D fixed=new Point2D.Double(textBounds.getMinX(),textBounds.getMinY());drag(p,textBounds.getMaxX(),textBounds.getMaxY(),fixed.getX()+2*textBounds.getWidth(),fixed.getY()+2*textBounds.getHeight());require(FreeShapes.n(e.layers.getLast(),"size",0)>30,"Text handle did not scale font");
         JSONObject heat=heatmap("0\tNA\t10\n-2\t5\t8","[\"#2166ACFF\",\"#FFFFFFFF\",\"#B2182BFF\"]","[0,10]");g.prepareHeatmap(heat);e.add(heat);require(e.layers.size()==9,"Nine types were not created");
         for(String mode:new String[]{"relative","pixel","percent"}){
@@ -74,6 +81,49 @@ public final class FreeShapeEditorTest {
         require(!exported.getJSONArray("layers").getJSONObject(0).equals(e.layers.getFirst()),"Export snapshot changed after editing");
         e.layers.set(0,saved);
         p.canvas.zoom=2;Point2D view=new Point2D.Double(300,350);MouseEvent mouse=event(p,MouseEvent.MOUSE_MOVED,view.getX(),view.getY(),1);near(e.logical(mouse).getX(),300,"Zoomed logical x");
+    }
+    static void verifyMultilineText(YyTreePreview p) {
+        var g=p.canvas.freeShapes;
+        JSONObject sample=JSON.parseObject("{\"type\":\"text\",\"mode\":\"pixel\",\"x\":400,\"y\":120,\"text\":\"Short\\nMuch longer line\\nMid\",\"locator\":\"center\",\"gap\":8,\"size\":20,\"fill_color\":\"#000000FF\"}");
+        var metrics=p.canvas.metricsHost.getFontMetrics(g.font(sample));
+        Rectangle2D bounds=g.textBounds(sample);
+        double expectedWidth=metrics.stringWidth("Much longer line");
+        near(bounds.getWidth(),expectedWidth,"Multiline width should match widest line");
+        near(bounds.getHeight(),3.0*metrics.getHeight(),"Multiline height should match 3 lines");
+        near(bounds.getX(),400-expectedWidth/2.0,"Multiline centered bounds X");
+        // Lower lines and blank-line spacing must participate in hit testing.
+        Point2D thirdLine=new Point2D.Double(400,120+2*metrics.getHeight()-metrics.getAscent()/2.0);
+        require(g.hit(sample,thirdLine,2),"Multiline hit test missed third line");
+        // Corner scaling scales multiline font size.
+        JSONObject scaled=FreeShapes.copy(sample);
+        g.transform(scaled,AffineTransform.getScaleInstance(1.5,1.5));
+        near(FreeShapes.n(scaled,"size",0),30,"Multiline scale did not scale size");
+        // Blank middle line leaves row 2 empty while drawing rows 1 and 3.
+        JSONObject gapped=JSON.parseObject("{\"type\":\"text\",\"mode\":\"pixel\",\"x\":100,\"y\":120,\"text\":\"Top\\n\\nBottom\",\"locator\":\"left\",\"gap\":0,\"size\":24,\"fill_color\":\"#000000FF\"}");
+        BufferedImage img=new BufferedImage(500,320,BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics=img.createGraphics();
+        graphics.setColor(Color.WHITE);graphics.fillRect(0,0,500,320);
+        g.draw(graphics,gapped);
+        // Also verify right-aligned per-line alignment renders second line farther left when wider.
+        JSONObject right=JSON.parseObject("{\"type\":\"text\",\"mode\":\"pixel\",\"x\":460,\"y\":240,\"text\":\"A\\nWWWW\",\"locator\":\"right\",\"gap\":0,\"size\":20,\"fill_color\":\"#FF0000FF\"}");
+        g.draw(graphics,right);
+        graphics.dispose();
+        var gm=p.canvas.metricsHost.getFontMetrics(g.font(gapped));
+        require(rowHasInk(img,120-gm.getAscent()/2,100,260),"First multiline row has no ink");
+        require(!rowHasInk(img,120+gm.getHeight()-gm.getAscent()/2,100,260),"Blank middle line drew unexpected ink");
+        require(rowHasInk(img,120+2*gm.getHeight()-gm.getAscent()/2,100,260),"Third multiline row has no ink");
+        var rm=p.canvas.metricsHost.getFontMetrics(g.font(right));
+        int minX1=minInkX(img,240-rm.getAscent()/2,200,470,0xFF0000);
+        int minX2=minInkX(img,240+rm.getHeight()-rm.getAscent()/2,200,470,0xFF0000);
+        require(minX2<minX1,"Right-aligned wider second line did not extend farther left");
+    }
+    private static boolean rowHasInk(BufferedImage img,int y,int x1,int x2) {
+        for(int dy=-2;dy<=2;dy++)for(int x=x1;x<x2;x++)if((img.getRGB(x,y+dy)&0xFFFFFF)!=0xFFFFFF)return true;
+        return false;
+    }
+    private static int minInkX(BufferedImage img,int y,int x1,int x2,int rgb) {
+        for(int x=x1;x<x2;x++)for(int dy=-3;dy<=3;dy++)if((img.getRGB(x,y+dy)&0xFFFFFF)==rgb)return x;
+        throw new AssertionError("Expected ink at y="+y);
     }
     static void arrowSheet(YyTreePreview p,Path directory) throws Exception {
         BufferedImage image=new BufferedImage(900,520,BufferedImage.TYPE_INT_RGB);Graphics2D g=image.createGraphics();g.setColor(Color.WHITE);g.fillRect(0,0,900,520);int row=0;
@@ -236,6 +286,30 @@ public final class FreeShapeEditorTest {
         fixtures.add(renderHeatmapFixture(bridge,p,directory,"heatmap_single_na",
             heatmap("NA","[\"#12345678\"]",null)));
 
+        // BLK-05 multiline free_text replay scenario (left / center / right + blank line + Unicode + escapes + 3 modes).
+        AtomicReference<ReplayState> multilineState=new AtomicReference<>();
+        SwingUtilities.invokeAndWait(()->{
+            var e=p.editor;
+            var saved=new ArrayList<>(e.layers);
+            try {
+                e.layers.clear();
+                e.add(JSON.parseObject("{\"type\":\"text\",\"mode\":\"relative\",\"x\":0.12,\"y\":0.18,\"text\":\"Line 1 中文\\n\\nLine 3 \\\"quoted\\\" \\\\ end\",\"locator\":\"left\",\"gap\":8,\"size\":18,\"fill_color\":\"#123456FF\"}"));
+                e.add(JSON.parseObject("{\"type\":\"text\",\"mode\":\"percent\",\"x\":55,\"y\":35,\"text\":\"Centered top\\nMuch wider second line\",\"locator\":\"center\",\"gap\":0,\"size\":16,\"fill_color\":\"#B2182BFF\"}"));
+                e.add(JSON.parseObject("{\"type\":\"text\",\"mode\":\"pixel\",\"x\":920,\"y\":560,\"text\":\"Right A\\nRight longer B\",\"locator\":\"right\",\"gap\":10,\"size\":18,\"fill_color\":\"#2166ACFF\"}"));
+                e.layers.get(0).put("mode","relative");
+                e.layers.get(1).put("mode","percent");
+                e.layers.get(2).put("mode","pixel");
+                multilineState.set(replayState(p));
+            } finally {
+                e.layers.clear();
+                e.layers.addAll(saved);
+                e.close();
+            }
+        });
+        JSONObject mlCheck=new JSONObject(true);
+        mlCheck.put("multiline_text",true);
+        fixtures.add(renderFixture(bridge,directory,"multiline_free_text",multilineState.get(),mlCheck));
+
         Files.writeString(directory.resolve("roundtrip.json"),JSON.toJSONString(fixtures,com.alibaba.fastjson.serializer.SerializerFeature.DisableCircularReferenceDetect),StandardCharsets.UTF_8);
 
         JSONObject old=heatmap("0\t1","[\"#000000FF\",\"#FFFFFFFF\"]",null);old.remove("source");boolean rejected=false;try{FreeShapes.code(old);}catch(IllegalStateException expected){rejected=true;}require(rejected,"Legacy heatmap incorrectly invented numeric values");
@@ -248,13 +322,15 @@ public final class FreeShapeEditorTest {
         audit.put("empty_list_code",emptyCode);
         audit.put("unsaved_edit_isolated_from_scene",true);
         audit.put("blk05_quote_escape_verified",true);
-        audit.put("blk05_note","Single-line free_text used in replay fixture; multiline rendering tracked independently in BLK-05.");
+        audit.put("blk05_multiline_verified",true);
+        audit.put("blk05_control_chars_rejected",true);
+        audit.put("blk05_note","Multiline free_text rendering, editor JTextArea support, and control-char validation verified in BLK-05.");
         Files.writeString(directory.resolve("java-audit.json"),JSON.toJSONString(audit,true),StandardCharsets.UTF_8);
     }
     static void window(YyTreePreview p,Path directory)throws Exception {
         AtomicReference<JFrame> frame=new AtomicReference<>();SwingUtilities.invokeAndWait(()->{JFrame f=new JFrame("Free shapes acceptance");f.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);f.setContentPane(p);f.setSize(1050,850);f.setLocation(5,5);f.setVisible(true);frame.set(f);p.addFreeShapes.doClick();require(p.editor.dialog.isVisible()&&!p.editor.dialog.isModal(),"Editor is not modeless");p.editor.dialog.setLocation(30,60);p.editor.selected=0;p.editor.setTool("select");});
         YyTreeBridge.awaitRendering(p);
-        SwingUtilities.invokeAndWait(()->{p.editor.objects.setSelectedIndex(3);setProperty(p.editor,"head_length","17");near(FreeShapes.n(p.editor.layers.get(3),"head_length",0),17,"Properties did not apply");p.editor.undo();});
+        SwingUtilities.invokeAndWait(()->{p.editor.objects.setSelectedIndex(3);setProperty(p.editor,"head_length","17");near(FreeShapes.n(p.editor.layers.get(3),"head_length",0),17,"Properties did not apply");p.editor.undo();p.editor.objects.setSelectedIndex(7);setProperty(p.editor,"text","Editor line 1\nEditor line 2");require("Editor line 1\nEditor line 2".equals(p.editor.layers.get(7).getString("text")),"Properties JTextArea stripped newline");p.editor.undo();});
         AtomicReference<Boolean> ready=new AtomicReference<>(false);
         for(int attempt=0;attempt<100&&!ready.get();attempt++){Thread.sleep(25);SwingUtilities.invokeAndWait(()->ready.set(p.editor.copyButton.isEnabled()));}
         require(ready.get(),"Generated code did not become available");
@@ -272,7 +348,7 @@ public final class FreeShapeEditorTest {
         }catch(Exception error){throw new RuntimeException(error);}});
         SwingUtilities.invokeAndWait(()->{p.editor.close();p.addFreeShapes.doClick();require(p.editor.layers.size()==9,"Reopen lost shapes");p.editor.dialog.dispatchEvent(new WindowEvent(p.editor.dialog,WindowEvent.WINDOW_CLOSING));require(!p.editor.active,"Window close left editor active");p.disposeInteraction();frame.get().dispose();});
     }
-    static void setProperty(FreeShapeEditor editor,String key,String value){Component[] children=editor.properties.getComponents();for(int i=0;i<children.length-1;i++)if(children[i] instanceof JLabel label&&label.getText().equals(key)&&children[i+1] instanceof JTextField field){field.setText(value);field.postActionEvent();return;}throw new AssertionError("Missing property "+key);}
+    static void setProperty(FreeShapeEditor editor,String key,String value){Component[] children=editor.properties.getComponents();for(int i=0;i<children.length-1;i++)if(children[i] instanceof JLabel label&&label.getText().equals(key)){if(children[i+1] instanceof JTextField field){field.setText(value);field.postActionEvent();return;}if(children[i+1] instanceof JScrollPane scroll&&scroll.getViewport().getView() instanceof JTextArea area){area.setText(value);for(Component c:children)if(c instanceof JButton button&&"Apply properties".equals(button.getText())){button.doClick();return;}}}throw new AssertionError("Missing property "+key);}
     static void capture(Component component,Path path){try{double scale=component.getGraphicsConfiguration().getDefaultTransform().getScaleX();BufferedImage image=new BufferedImage((int)Math.ceil(component.getWidth()*scale),(int)Math.ceil(component.getHeight()*scale),BufferedImage.TYPE_INT_RGB);Graphics2D g=image.createGraphics();try{g.scale(scale,scale);component.printAll(g);}finally{g.dispose();}ImageIO.write(image,"png",path.toFile());}catch(Exception error){throw new RuntimeException(error);}}
     static void example(Path directory)throws Exception {
         YyTreeBridge bridge=new YyTreeBridge();try{

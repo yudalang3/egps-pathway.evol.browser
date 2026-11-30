@@ -85,6 +85,10 @@ leaf_annotation_heatmap <- function(x, legend = "top_right", colors = c("#2166AC
 }
 free_text <- function(x, y, text, mode = "relative", locator = "left", gap = 10, color = "black", size = 12) {
   if (!is.character(text) || length(text) != 1 || is.na(text)) stop("text must be a single string.")
+  text <- gsub("\r\n|\r", "\n", text, perl = TRUE)
+  codes <- utf8ToInt(enc2utf8(text))
+  if (any(codes != 10L & (codes < 32L | (codes >= 127L & codes <= 159L))))
+    stop("free_text(): text cannot contain tabs or control characters other than line breaks ('\\n').")
   .free("text", mode, color, NA, 0, "solid", x = x, y = y, text = text,
         locator = match.arg(locator, c("left", "right", "center")), gap = gap, size = size)
 }

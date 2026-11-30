@@ -344,7 +344,11 @@ public final class YyTreeBridge {
         }
 
         void prepare() throws Exception {
-            for (JSONObject layer : layers) freeShapes.prepareHeatmap(layer);
+            for (JSONObject layer : layers) {
+                freeShapes.prepareHeatmap(layer);
+                if (layer.containsKey("mode") && "text".equals(layer.getString("type")))
+                    layer.put("text", FreeShapes.normalizeAndValidateText(layer.getString("text")));
+            }
             JSONObject tree = scene.getJSONObject("tree");
             JSONArray names = tree.getJSONArray("labels"), edges = tree.getJSONArray("edges");
             for (Object value : edges) {
@@ -486,7 +490,8 @@ public final class YyTreeBridge {
             if(code==5 || code==6) {
                 archRadius=(int)(.3*treeBounds.getHeight()); archSide=treeBounds.getHeight()-archRadius;
                 archTotal=2*archSide+Math.PI*archRadius; archTop=top+archRadius; archBottom=logicalHeight-bottom;
-                outer=leaves.stream().mapToDouble(GraphicsNode::getRadicusIfNeeded).max().orElse(archRadius);
+                double maxRadius=leaves.stream().mapToDouble(GraphicsNode::getRadicusIfNeeded).max().orElse(0);
+                outer=code==6 && maxRadius<=0 ? archRadius : maxRadius;
             }
             for(int i=0;i<leaves.size();i++) {
                 GraphicsNode n=leaves.get(i);

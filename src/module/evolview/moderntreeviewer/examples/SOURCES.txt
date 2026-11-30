@@ -26,10 +26,13 @@ sequences using the generalized skyline plot. Molecular Biology and Evolution
 Official dataset descriptions:
 https://emmanuelparadis.r-universe.dev/ape/doc/manual.html
 Upstream source: https://github.com/emmanuelparadis/ape
-Data 04 and 05 are redistributed under GPL version 2, selected from ape's
-GPL-2 | GPL-3 license options. See APE-DATA-GPL-2.txt. Attribution: ape authors
-and the cited data authors. Only these data resources use this upstream license;
-the source data files and conversion script are retained for reproducibility.
+Data 04 and 05 are standalone aggregated data resources redistributed under
+GPL version 3, selected from ape's GPL-2 | GPL-3 license options for Apache-2.0
+compatibility. See APE-DATA-GPL-3.txt. Attribution: ape authors (Emmanuel
+Paradis et al.) and the cited data authors (Sibley & Ahlquist 1990; Strimmer
+& Pybus 2001). Only these third-party data resources use GPL-3; the software
+source code and yytree package remain Apache-2.0, and the source data files
+and conversion script are retained for reproducibility.
 
 06-12: synthetic demonstration data generated deterministically by
 scripts/generate_modern_tree_examples.R. Branches are illustrative distances;

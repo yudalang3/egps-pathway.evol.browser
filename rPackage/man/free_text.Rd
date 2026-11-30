@@ -13,16 +13,16 @@ free_text(x, y, text, mode = "relative", locator = "left", gap = 10,
 }
 \arguments{
 \item{x}{Required finite numeric horizontal anchor coordinate, in the unit selected by mode.}
-\item{y}{Required finite numeric text-baseline coordinate, in the unit selected by mode.}
-\item{text}{Required single nonmissing character string.}
+\item{y}{Required finite numeric baseline coordinate for the first text line, in the unit selected by mode.}
+\item{text}{Required single nonmissing character string. Line breaks (\code{\\n}) create multiple lines; \code{\\r\\n} and \code{\\r} are normalized to \code{\\n}. Tabs and other control characters are rejected.}
 \item{mode}{One string: \code{"relative"} (default; canvas width and height are 1), \code{"percent"} (width and height are 100), or \code{"pixel"} (logical pixels). Only positions and geometric widths/heights use this unit; font sizes, gaps and stroke widths remain logical pixels.}
-\item{locator}{One string: \code{"left"} (default) starts the text to the right of \code{x}; \code{"right"} ends it to the left; \code{"center"} centers it on \code{x}. The gap applies only to left and right anchors.}
+\item{locator}{One string: \code{"left"} (default) starts each line to the right of \code{x}; \code{"right"} ends each line to the left; \code{"center"} centers each line on \code{x}. The gap applies only to left and right anchors.}
 \item{gap}{One finite numeric horizontal gap in logical pixels, default 10. May be negative; ignored for a centered anchor.}
 \item{color}{Text color, default \code{"black"}. \code{NA} hides the text. An R color name, \code{#RRGGBB} or \code{#RRGGBBAA}; alpha is supported.}
 \item{size}{One finite positive font size in logical pixels, default 12; independent of mode.}
 }
 \details{
-The y coordinate is the text baseline, not the top of a text box. The font family follows the plot's label font; this function has no separate font-family argument. Coordinates refer to the entire logical canvas, including margins, not to tree or branch coordinates. The origin is the upper-left corner; x increases rightwards and y downwards. Values outside the canvas are not clamped.
+The y coordinate is the baseline of the first line, not the top of a text box. Subsequent lines separated by \code{\\n} advance downward by the font's line height; blank lines preserve vertical spacing, and each line is aligned individually according to \code{locator}. Tabs (\code{\\t}) and other control characters are rejected for consistent PDF/SVG/PPTX rendering. The font family follows the plot's label font; this function has no separate font-family argument. Coordinates refer to the entire logical canvas, including margins, not to tree or branch coordinates. The origin is the upper-left corner; x increases rightwards and y downwards. Values outside the canvas are not clamped.
 }
 \value{
 A \code{yytree_layer} value; add it to a plot with \code{+}.
@@ -32,6 +32,6 @@ A \code{yytree_layer} value; add it to a plot with \code{+}.
 }
 \examples{
 p <- yytree("(A:1,B:2);") +
-  free_text(50, 8, "Tree title", mode = "percent", locator = "center", size = 18)
+  free_text(50, 8, "Tree title\nSubtitle", mode = "percent", locator = "center", size = 18)
 
 }

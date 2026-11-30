@@ -91,6 +91,7 @@ public final class YyTreeGeometryTest {
         testAnnotationTitles();
         testContinuousHeatLegend();
         testArchAnnotationSpace();
+        testZeroBranchArchLayouts();
         testCladeTextPlacement();
         for(int code=5;code<=6;code++) {
             JSONObject scene=JSON.parseObject(SCENE,Feature.OrderedField);
@@ -343,6 +344,94 @@ public final class YyTreeGeometryTest {
                     for(GraphicsNode leaf:panel.leaves) {
                         Point2D sample=trackSample(panel,leaf,panel.labelWidth+24);
                         require((image.getRGB((int)sample.getX(),(int)sample.getY())&0xFFFFFF)==0xFF0000,"Arch annotations no longer match leaves");
+                    }
+                }
+            }
+    }
+    private static void testZeroBranchArchLayouts() throws Exception {
+        String[] trees={
+            "{\"labels\":[\"A\",\"B\"],\"root\":3,\"edges\":[[3,1,0],[3,2,0]]}",
+            "{\"labels\":[\"A\",\"B\",\"C\"],\"root\":4,\"edges\":[[4,1,0],[4,2,0],[4,3,0]]}",
+            "{\"labels\":[\"L1\",\"L2\",\"T1\",\"T2\",\"T3\",\"R1\",\"R2\"],\"root\":8,\"edges\":[[8,9,0],[9,1,0],[9,2,0],[8,10,0],[10,3,0],[10,4,0],[10,5,0],[8,11,0],[11,6,0],[11,7,0]]}"
+        };
+        for(String treeJson:trees) for(int code:new int[]{5,6}) for(int[] size:new int[][]{{400,1400},{1400,400},{800,800}})
+            for(boolean decorated:new boolean[]{false,true}) {
+                JSONObject scene=new JSONObject(true);
+                scene.put("schema_version",1);
+                scene.put("tree",JSON.parseObject(treeJson));
+                scene.put("canvas",JSON.parseObject("{\"width\":"+size[0]+",\"height\":"+size[1]+",\"margins\":[20,40,80,40]}"));
+                var layers=new com.alibaba.fastjson.JSONArray();
+                layers.add(JSON.parseObject("{\"type\":\"layout\",\"code\":"+code+"}"));
+                if(decorated) {
+                    layers.add(JSON.parseObject("{\"type\":\"leaf_labels\",\"show\":true,\"align\":\"right\"}"));
+                    var leafNames=scene.getJSONObject("tree").getJSONArray("labels");
+                    if(leafNames.size()>=2) {
+                        var hl=new JSONObject(true);
+                        hl.put("type","inner2leaf_highlight");
+                        hl.put("name1",leafNames.getString(0));
+                        hl.put("name2",leafNames.getString(leafNames.size()-1));
+                        hl.put("fill","#22AA2266");
+                        layers.add(hl);
+                    }
+                    var track=new JSONObject(true);
+                    track.put("type","track");track.put("names",leafNames);track.put("width",16);track.put("legend","none");
+                    var values=new com.alibaba.fastjson.JSONArray();
+                    for(int i=0;i<leafNames.size();i++)values.add(i%2==0?"x":"z");
+                    var col=new JSONObject(true);
+                    col.put("levels",JSON.parseArray("[\"x\",\"z\"]"));
+                    col.put("colors",JSON.parseArray("[\"#FF0000FF\",\"#0000FFFF\"]"));
+                    col.put("values",values);
+                    var cols=new JSONObject(true);cols.put("g",col);track.put("columns",cols);
+                    layers.add(track);
+                }
+                scene.put("layers",layers);
+                var panel=prepare(scene);
+                require(panel.archRadius>0,"Zero-branch archRadius must be positive");
+                for(GraphicsNode node:panel.nodes.values()) {
+                    require(node.getRealBranchLength()==0,"Zero branch length modified");
+                    require(node.getRadicusIfNeeded()==0,"Zero-branch node radius must be 0");
+                    require(Math.abs(node.getXSelf()-panel.centerX)<1e-7,"Zero-branch node left the central spine in layout "+code);
+                    require(Double.isFinite(node.getYSelf()) && node.getYSelf()>=panel.archTop-1e-7 && node.getYSelf()<=panel.archBottom+1e-7,
+                        "Zero-branch spine Y out of bounds in layout "+code);
+                }
+                if(code==5) {
+                    require(panel.outer==0,"Zero-branch arch outer must be 0");
+                    for(GraphicsNode leaf:panel.leaves) {
+                        require(panel.tips.get(leaf).distance(leaf.getXSelf(),leaf.getYSelf())<1e-7,"Zero-branch arch tip moved off spine");
+                    }
+                } else {
+                    require(Math.abs(panel.outer-panel.archRadius)<1e-7,"Zero-branch arch_align outer must equal archRadius");
+                    for(GraphicsNode leaf:panel.leaves) {
+                        Point2D expected=panel.arch(panel.archRadius,leaf.getDoubleVariable());
+                        Point2D tip=panel.tips.get(leaf);
+                        require(tip.distance(expected)<1e-7,"Zero-branch arch_align tip missed outer contour");
+                        require(Math.abs(tip.distance(leaf.getXSelf(),leaf.getYSelf())-panel.archRadius)<1e-7,
+                            "Zero-branch arch_align extension distance != archRadius");
+                    }
+                }
+                if(decorated) {
+                    var metrics=panel.metricsHost.getFontMetrics(panel.labelFont);
+                    for(GraphicsNode leaf:panel.leaves) {
+                        var lb=panel.labelBounds(leaf,metrics);
+                        require(lb.getMinX()>=40 && lb.getMaxX()<=size[0]-40 && lb.getMinY()>=20 && lb.getMaxY()<=size[1]-80,
+                            "Zero-branch arch label clipped in layout "+code);
+                        var tb=panel.band(leaf,leaf,panel.outer+panel.labelWidth+12,16).getBounds2D();
+                        require(tb.getMinX()>=40 && tb.getMaxX()<=size[0]-40 && tb.getMinY()>=20 && tb.getMaxY()<=size[1]-80,
+                            "Zero-branch arch track clipped in layout "+code);
+                    }
+                } else {
+                    BufferedImage image=new BufferedImage(panel.logicalWidth,panel.logicalHeight,BufferedImage.TYPE_INT_RGB);
+                    var g=image.createGraphics();g.setColor(java.awt.Color.WHITE);g.fillRect(0,0,image.getWidth(),image.getHeight());
+                    panel.drawScene(g);g.dispose();
+                    for(GraphicsNode leaf:panel.leaves) {
+                        Point2D mid=panel.arch(panel.archRadius/2.0,leaf.getDoubleVariable());
+                        boolean hasInk=false;
+                        for(int dy=-3;dy<=3;dy++) for(int dx=-3;dx<=3;dx++) {
+                            int px=(int)Math.round(mid.getX())+dx,py=(int)Math.round(mid.getY())+dy;
+                            if(px>=0 && py>=0 && px<image.getWidth() && py<image.getHeight() && (image.getRGB(px,py)&0xFFFFFF)!=0xFFFFFF) hasInk=true;
+                        }
+                        if(code==5) require(!hasInk,"Zero-branch arch painted off the central spine");
+                        else require(hasInk,"Zero-branch arch_align did not paint dashed extension to archRadius");
                     }
                 }
             }

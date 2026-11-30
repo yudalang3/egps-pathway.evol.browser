@@ -29,7 +29,7 @@ final class FreeShapeEditor implements AWTEventListener {
     JLabel message;
     JList<String> objects;
     JPanel properties;
-    private final Map<String,JTextField> fields=new LinkedHashMap<>();
+    private final Map<String,javax.swing.text.JTextComponent> fields=new LinkedHashMap<>();
     private final Map<String,JToggleButton> tools=new LinkedHashMap<>();
     private final Deque<State> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
     private JSONObject original,draft;
@@ -128,7 +128,7 @@ final class FreeShapeEditor implements AWTEventListener {
             draft.getJSONArray("points").add(FreeShapes.pair(p.getX(),p.getY()));preview.canvas.repaint();return true;
         }
         if(tool.equals("text")){
-            Point2D anchor=snap(p);String text=JOptionPane.showInputDialog(dialog,"Text:","Add free_text",JOptionPane.PLAIN_MESSAGE);
+            Point2D anchor=snap(p);String text=showTextInputDialog("");
             if(text!=null){JSONObject l=base("text");l.put("x",anchor.getX());l.put("y",anchor.getY());l.put("text",text);add(l);}return true;
         }
         if(!tool.equals("select")){
@@ -256,8 +256,27 @@ final class FreeShapeEditor implements AWTEventListener {
             }
         };codeWorker.execute();
     }
+    private String showTextInputDialog(String initial) {
+        JTextArea area=new JTextArea(initial==null?"":initial,4,24);area.setLineWrap(false);
+        JPanel form=new JPanel(new MigLayout("insets 0, fill, wrap 1","[grow,fill]","[][grow,fill]"));
+        form.add(new JLabel("Text (Enter for new line; tabs disallowed):"));
+        form.add(new JScrollPane(area));
+        while(true) {
+            int choice=JOptionPane.showConfirmDialog(dialog,form,"Add free_text",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE);
+            if(choice!=JOptionPane.OK_OPTION)return null;
+            try { return FreeShapes.normalizeAndValidateText(area.getText()); }
+            catch(IllegalArgumentException error) { showError(error.getMessage()); }
+        }
+    }
     void copyCode(java.awt.datatransfer.Clipboard clipboard){clipboard.setContents(new StringSelection(code.getText()),null);}
-    private void field(String key,Object value){JTextField field=new JTextField(value==null?"NA":value.toString(),16);fields.put(key,field);properties.add(new JLabel(key));properties.add(field);field.addActionListener(e->applyProperties());}
+    private void field(String key,Object value){
+        if(key.equals("text")){
+            JTextArea area=new JTextArea(value==null?"":value.toString(),3,16);area.setLineWrap(false);
+            JScrollPane scroll=new JScrollPane(area);scroll.setPreferredSize(new Dimension(180,68));
+            fields.put(key,area);properties.add(new JLabel(key));properties.add(scroll);return;
+        }
+        JTextField field=new JTextField(value==null?"NA":value.toString(),16);fields.put(key,field);properties.add(new JLabel(key));properties.add(field);field.addActionListener(e->applyProperties());
+    }
     private void refreshProperties(){
         if(properties==null)return;properties.removeAll();fields.clear();
         if(selected<0){properties.add(new JLabel("Select an object to edit its properties."),"span 2");properties.revalidate();properties.repaint();return;}
@@ -280,7 +299,7 @@ final class FreeShapeEditor implements AWTEventListener {
                     if(chosen!=null){fields.get(colorKey).setText(String.format(Locale.ROOT,"#%02X%02X%02X%02X",chosen.getRed(),chosen.getGreen(),chosen.getBlue(),previous==null?255:previous.getAlpha()));applyProperties();}
                 });properties.add(color,"span 2, growx");
             }
-            properties.add(new JLabel("<html>Colors: #RRGGBB, #RRGGBBAA or NA.<br>line_type: solid / dashed / dotted<br>head_style: open / filled; auto sizes allowed.</html>"),"span 2");
+            properties.add(new JLabel("<html>Colors: #RRGGBB, #RRGGBBAA or NA.<br>Text supports multiple lines (Enter for new line; tabs disallowed).<br>line_type: solid / dashed / dotted<br>head_style: open / filled; auto sizes allowed.</html>"),"span 2");
         } else {JButton matrix=new JButton("Edit matrix and palette…");matrix.addActionListener(e->heatmapDialog(layers.get(selected),false));properties.add(matrix,"span 2, growx");}
         Font font=UnifiedAccessPoint.getLaunchProperty().getDefaultFont();if(font!=null)applyFont(properties,font);properties.revalidate();properties.repaint();
     }
@@ -291,7 +310,7 @@ final class FreeShapeEditor implements AWTEventListener {
             for(var entry:fields.entrySet()){
                 String key=entry.getKey(),text=entry.getValue().getText(),target=key.equals("color")?"fill_color":key;
                 if(key.contains("color")){changed.put(target,parseColor(text));continue;}
-                if(key.equals("text")){changed.put(key,text);continue;}
+                if(key.equals("text")){changed.put(key,FreeShapes.normalizeAndValidateText(text));continue;}
                 if(List.of("locator","line_type","head_style").contains(key)){
                     List<String> valid=key.equals("locator")?List.of("left","center","right"):key.equals("line_type")?List.of("solid","dashed","dotted"):List.of("open","filled");
                     if(!valid.contains(text.trim()))throw new IllegalArgumentException(key+": choose "+String.join(" / ",valid));changed.put(key,text.trim());continue;

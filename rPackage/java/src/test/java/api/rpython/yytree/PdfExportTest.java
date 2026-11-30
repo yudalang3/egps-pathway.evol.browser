@@ -209,6 +209,37 @@ public final class PdfExportTest {
                     latinFace, "A中文B", dirs, false);
             }
 
+            // BLK-05: multiline free_text (ASCII + CJK + blank line) renders distinct monotonically increasing line Ys.
+            String multilineScene = """
+                {"schema_version":1,"tree":{"labels":["A","B"],"root":3,"edges":[[3,1,1],[3,2,1]]},
+                 "canvas":{"width":600,"height":400,"margins":[20,40,80,40]},
+                 "layers":[{"type":"text","mode":"pixel","x":60,"y":90,"text":"First line\\n\\nThird 中文行","locator":"left","gap":0,"size":18,"fill_color":"#000000FF"}]}
+                """;
+            Path multilinePdf = tempRoot.resolve("multiline-free-text.pdf");
+            new YyTreeBridge().exportPlot(multilineScene, multilinePdf.toString());
+            PdfReader mlReader = new PdfReader(multilinePdf.toString());
+            try {
+                require(verifyEmbeddedFonts(mlReader.getPageN(1).getAsDict(PdfName.RESOURCES), new HashSet<>()) > 0,
+                    "Expected embedded fonts in multiline free_text PDF");
+            } finally { mlReader.close(); }
+            try (PDDocument doc = Loader.loadPDF(multilinePdf.toFile())) {
+                java.util.List<Float> firstY = new java.util.ArrayList<>();
+                java.util.List<Float> thirdY = new java.util.ArrayList<>();
+                String extracted = new PDFTextStripper() {
+                    @Override protected void processTextPosition(TextPosition position) {
+                        String u = position.getUnicode();
+                        if ("F".equals(u)) firstY.add(position.getYDirAdj());
+                        if ("中".equals(u)) thirdY.add(position.getYDirAdj());
+                        super.processTextPosition(position);
+                    }
+                }.getText(doc);
+                String compact = extracted.replaceAll("\\s+", "");
+                require(compact.contains("Firstline") && compact.contains("Third中文行"),
+                    "Missing multiline free_text content in PDF: " + extracted);
+                require(!firstY.isEmpty() && !thirdY.isEmpty() && thirdY.getFirst() > firstY.getFirst() + 15,
+                    "Multiline PDF lines did not advance vertically: " + firstY + " vs " + thirdY);
+            }
+
             byte[] savedPdf = Files.readAllBytes(pdfPath);
             try {
                 PdfExport.save(canvas, pdfPath.toFile(), List.of());

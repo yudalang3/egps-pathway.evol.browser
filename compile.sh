@@ -63,6 +63,9 @@ find src/module -type f \( \
 done
 
 echo "✅ 资源文件复制完成"
+mkdir -p out/production/egps-pathway.evol.browser/META-INF
+[ -f LICENSE ] && cp LICENSE out/production/egps-pathway.evol.browser/META-INF/LICENSE
+[ -f NOTICE ] && cp NOTICE out/production/egps-pathway.evol.browser/META-INF/NOTICE
 
 # 4. 统计编译结果
 echo ""

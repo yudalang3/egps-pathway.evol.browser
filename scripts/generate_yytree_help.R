@@ -71,7 +71,7 @@ Code \tab Name \tab Display\cr
 7 \tab \code{slant} \tab Slanted cladogram (topology only)
 }
 
-Layouts 1 through 6 draw real branch lengths. An arch has two straight sides joined by a semicircular top and remains open at the bottom. Arch layouts reserve label and annotation thickness above and beside the tree; below the open ends they reserve only the required label and node-marker clearance. The core arch is fitted to the remaining width and height. The aligned variants add dashed extensions to align tips on the layout's outer contour.
+Layouts 1 through 6 draw real branch lengths. An arch has two straight sides joined by a semicircular top and remains open at the bottom. Arch layouts reserve label and annotation thickness above and beside the tree; below the open ends they reserve only the required label and node-marker clearance. The core arch is fitted to the remaining width and height. The aligned variants add dashed extensions to align tips on the layout's outer contour. On all-zero branch-length trees, \code{arch} (code 5) retains zero branch lengths and draws all nodes on the central vertical spine (\eqn{r = 0}); \code{arch_align} (code 6) keeps the real nodes on the central spine and extends dashed alignment lines outward to the full arch outer contour (\code{outer = archRadius}), symmetric with \code{rect} and \code{rect_align}.
 }
 \subsection{Defaults and parameter compatibility}{
 \code{layout()} selects \code{code = 1}, equivalent to \code{name = "rect"}. The plot also uses this layout if no layout layer is added.
@@ -238,14 +238,14 @@ document("leaf_annotation_gap", "Set the spacing between two adjacent leaf annot
 
 document("free_text", "Place text at a freely chosen canvas coordinate.",
   c(x = "Required finite numeric horizontal anchor coordinate, in the unit selected by mode.",
-    y = "Required finite numeric text-baseline coordinate, in the unit selected by mode.",
-    text = "Required single nonmissing character string.", mode = mode_arg,
-    locator = r"(One string: \code{"left"} (default) starts the text to the right of \code{x}; \code{"right"} ends it to the left; \code{"center"} centers it on \code{x}. The gap applies only to left and right anchors.)",
+    y = "Required finite numeric baseline coordinate for the first text line, in the unit selected by mode.",
+    text = r"(Required single nonmissing character string. Line breaks (\code{\\n}) create multiple lines; \code{\\r\\n} and \code{\\r} are normalized to \code{\\n}. Tabs and other control characters are rejected.)", mode = mode_arg,
+    locator = r"(One string: \code{"left"} (default) starts each line to the right of \code{x}; \code{"right"} ends each line to the left; \code{"center"} centers each line on \code{x}. The gap applies only to left and right anchors.)",
     gap = "One finite numeric horizontal gap in logical pixels, default 10. May be negative; ignored for a centered anchor.",
     color = paste(r"(Text color, default \code{"black"}. \code{NA} hides the text.)", color_rule),
     size = "One finite positive font size in logical pixels, default 12; independent of mode."),
-  paste(r"(The y coordinate is the text baseline, not the top of a text box. The font family follows the plot's label font; this function has no separate font-family argument.)", coordinate_rule),
-  'p <- yytree("(A:1,B:2);") +\n  free_text(50, 8, "Tree title", mode = "percent", locator = "center", size = 18)')
+  paste(r"(The y coordinate is the baseline of the first line, not the top of a text box. Subsequent lines separated by \code{\\n} advance downward by the font's line height; blank lines preserve vertical spacing, and each line is aligned individually according to \code{locator}. Tabs (\code{\\t}) and other control characters are rejected for consistent PDF/SVG/PPTX rendering. The font family follows the plot's label font; this function has no separate font-family argument.)", coordinate_rule),
+  'p <- yytree("(A:1,B:2);") +\n  free_text(50, 8, "Tree title\\nSubtitle", mode = "percent", locator = "center", size = 18)')
 
 for (name in c("free_ellipse", "free_rectangle")) {
   ellipse <- name == "free_ellipse"

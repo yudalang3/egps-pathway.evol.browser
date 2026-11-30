@@ -80,7 +80,8 @@ public final class ModernTreeExamplesTest {
             Files.writeString(output.resolve(example.file() + ".voice"), text);
             require(text.contains("# Source:") && text.contains("SOURCES.txt"), "Every VOICE example carries provenance");
             if (i == 3 || i == 4) {
-                require(text.contains("ape 5.8-1") && text.contains("# Reference:") && text.contains("# Data license: GPL-2"), "ape attribution survives in VOICE text");
+                require(text.contains("ape 5.8-1") && text.contains("# Reference:") && text.contains("# Data license: GPL-3"), "ape attribution survives in VOICE text");
+                require(text.contains("APE-DATA-GPL-3.txt") && !text.contains("APE-DATA-GPL-2.txt"), "Updated GPL-3 license file referenced");
                 require(text.contains(i == 3 ? "ape::bird.orders" : "ape::hivtree.newick"), "Original ape dataset identified");
             }
             var input = new VoiceParameterParser().getOrganizedParameterGetter(text);
@@ -129,7 +130,8 @@ public final class ModernTreeExamplesTest {
                 manual = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             }
             require(manual.contains("ape::bird.orders") && manual.contains("ape::hivtree.newick")
-                    && manual.contains("ape 5.8-1") && manual.contains("GPL-2")
+                    && manual.contains("ape 5.8-1") && manual.contains("GPL-3")
+                    && manual.contains("APE-DATA-GPL-3.txt") && !manual.contains("APE-DATA-GPL-2.txt")
                     && manual.contains("Sibley") && manual.contains("Strimmer"), "Help preserves dataset attribution and licensing");
             String section = manual.substring(manual.indexOf("<!-- example-data-sources-start -->"), manual.indexOf("<!-- example-data-sources-end -->"));
             SwingUtilities.invokeAndWait(() -> {

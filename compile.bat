@@ -47,6 +47,9 @@ for /R src\module %%F in (*) do (
     if /I "!EXT!"==".tsv" call :copy_resource "%%~fF"
 )
 echo Resource copy completed.
+if not exist "%OUT_DIR%\META-INF" mkdir "%OUT_DIR%\META-INF"
+if exist "LICENSE" copy /Y "LICENSE" "%OUT_DIR%\META-INF\LICENSE" >nul
+if exist "NOTICE" copy /Y "NOTICE" "%OUT_DIR%\META-INF\NOTICE" >nul
 
 echo.
 echo =========================================

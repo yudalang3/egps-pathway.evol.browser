@@ -103,6 +103,69 @@ def check_pptx(root: Path, index: int):
     return {"text_count": len(texts)}
 
 
+def check_multiline_exports(root: Path, pdftoppm_bin: str | None, require_pixels: bool):
+    expected_lines = [
+        "Left line 1", "Left 中文 3",
+        "Center line 1", "Center wider 中文 2",
+        "Right 1", "Right longer 中文 2",
+    ]
+    pdf_path = root / "multiline-text.pdf"
+    ref_png = root / "multiline-text.png"
+    reader = PdfReader(pdf_path)
+    page = reader.pages[0]
+    inspect_pdf_stream(page.get_contents(), page["/Resources"], reader, set())
+    extracted = page.extract_text() or ""
+    for line in expected_lines:
+        assert line in extracted, (pdf_path, f"missing multiline line '{line}'", extracted[:300])
+    pixel_error = None
+    if pdftoppm_bin:
+        rendered_prefix = root / "multiline-text-verified"
+        subprocess.run(
+            [pdftoppm_bin, "-r", "72", "-png", "-singlefile", str(pdf_path), str(rendered_prefix)],
+            check=True,
+        )
+        with Image.open(rendered_prefix.with_suffix(".png")) as actual, Image.open(ref_png) as reference:
+            actual, reference = actual.convert("RGB"), reference.convert("RGB")
+            assert actual.size == reference.size, (pdf_path, actual.size, reference.size)
+            pixel_error = sum(ImageStat.Stat(ImageChops.difference(actual, reference)).mean) / (3 * 255)
+            assert pixel_error < 0.03, (pdf_path, "Multiline PDF/PNG visual difference", pixel_error)
+    elif require_pixels:
+        raise RuntimeError("pdftoppm not found but --require-pdf-pixels was requested.")
+
+    svg_path = root / "multiline-text.svg"
+    svg_doc = etree.parse(str(svg_path)).getroot()
+    assert not svg_doc.xpath("//*[local-name()='image' or local-name()='foreignObject']"), svg_path
+    svg_texts = svg_doc.xpath("//*[local-name()='text']")
+    svg_by_text = {}
+    for el in svg_texts:
+        txt = "".join(el.itertext()).strip()
+        if txt in expected_lines:
+            svg_by_text[txt] = float(el.get("y", "0"))
+    for line in expected_lines:
+        assert line in svg_by_text, (svg_path, f"missing SVG text '{line}'")
+    assert svg_by_text["Left 中文 3"] > svg_by_text["Left line 1"] + 15, (svg_path, svg_by_text)
+    assert svg_by_text["Center wider 中文 2"] > svg_by_text["Center line 1"] + 10, (svg_path, svg_by_text)
+    assert svg_by_text["Right longer 中文 2"] > svg_by_text["Right 1"] + 10, (svg_path, svg_by_text)
+
+    pptx_path = root / "multiline-text.pptx"
+    with ZipFile(pptx_path) as archive:
+        assert not any(n.startswith("ppt/media/") for n in archive.namelist()), pptx_path
+        slide = etree.fromstring(archive.read("ppt/slides/slide1.xml"))
+        assert not slide.xpath("//p:pic", namespaces=PPTX_NS), pptx_path
+        pptx_y = {}
+        for sp in slide.xpath("//p:sp", namespaces=PPTX_NS):
+            txt = "".join(sp.xpath(".//a:t/text()", namespaces=PPTX_NS)).strip()
+            off = sp.xpath(".//p:spPr/a:xfrm/a:off", namespaces=PPTX_NS)
+            if txt in expected_lines and off:
+                pptx_y[txt] = int(off[0].get("y"))
+        for line in expected_lines:
+            assert line in pptx_y, (pptx_path, f"missing PPTX text '{line}'")
+        assert pptx_y["Left 中文 3"] > pptx_y["Left line 1"], (pptx_path, pptx_y)
+        assert pptx_y["Center wider 中文 2"] > pptx_y["Center line 1"], (pptx_path, pptx_y)
+        assert pptx_y["Right longer 中文 2"] > pptx_y["Right 1"], (pptx_path, pptx_y)
+    return {"pdf_pixel_error": pixel_error, "svg_lines": len(svg_by_text), "pptx_lines": len(pptx_y)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", default="temp/yytree-pdf-vector")
@@ -133,6 +196,9 @@ def main():
             f"px_err={pdf_res['pixel_error']}), SVG(shapes={svg_res['shape_count']}), "
             f"PPTX(texts={pptx_res['text_count']}) PASS"
         )
+    if (root / "multiline-text.pdf").exists():
+        summary["multiline_text"] = check_multiline_exports(root, pdftoppm_bin, args.require_pdf_pixels)
+        print(f"Multiline text: PDF(px_err={summary['multiline_text']['pdf_pixel_error']}), SVG/PPTX PASS")
     if args.report:
         report_path = Path(args.report)
         report_path.parent.mkdir(parents=True, exist_ok=True)

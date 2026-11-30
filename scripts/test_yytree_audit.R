@@ -26,6 +26,7 @@ render <- function(y, name) {
 tree <- "((A:0.12345678912345,LongName:2):1,C:3);"
 category <- data.frame(name = c("C", "A"), group = c("one", NA_character_))
 values <- matrix(c(0, NA, 10, 5), 2, dimnames = list(c("LongName", "A"), c("one", "two")))
+zero_tree <- "((A:0,B:0):0,(C:0,D:0):0,(E:0,F:0):0);"
 for (code in 1:7) {
   for (dims in list(c(400, 1400), c(1400, 400), c(800, 800))) {
     y <- yytree(tree, width = dims[1], height = dims[2]) + yytree::layout(code = code) +
@@ -33,7 +34,19 @@ for (code in 1:7) {
       leaf_annotation_heatmap(values, legend = "none", limits = c(0, 10), width = 8)
     render(y, paste0("aspect-", code, "-", dims[1], "x", dims[2]))
   }
-  render(yytree("(A:0,B:0);") + yytree::layout(code = code), paste0("zero-", code))
+  zero_png <- render(yytree(zero_tree) + yytree::layout(code = code), paste0("zero-", code))
+  zero_meta <- jsonlite::fromJSON(yytree:::.runtime_request("renderPng",
+    yytree:::.scene_json(yytree(zero_tree) + yytree::layout(code = code)), zero_png))
+  zero_tips <- do.call(rbind, zero_meta$tips)
+  if (code == 5) {
+    stopifnot(max(abs(zero_tips[, 1] - zero_tips[1, 1])) < 1e-7,
+              max(abs(zero_tips[, 3] - zero_tips[, 1])) < 1e-7,
+              max(abs(zero_tips[, 4] - zero_tips[, 2])) < 1e-7)
+  } else if (code == 6) {
+    ext <- sqrt((zero_tips[, 3] - zero_tips[, 1])^2 + (zero_tips[, 4] - zero_tips[, 2])^2)
+    stopifnot(max(abs(zero_tips[, 1] - zero_tips[1, 1])) < 1e-7,
+              all(ext > 1), max(abs(ext - ext[1])) < 1e-6)
+  }
   for (align in c("left", "center", "right"))
     render(yytree(tree) + yytree::layout(code = code) + leaf_labels(align = align), paste0("labels-", code, "-", align))
 }

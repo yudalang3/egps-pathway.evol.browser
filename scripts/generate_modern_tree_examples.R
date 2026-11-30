@@ -20,7 +20,7 @@ dir.create(originals, recursive = TRUE, showWarnings = FALSE)
 for (name in c('bird.orders.rda', 'hivtree.newick.rda'))
     file.copy(system.file('data', name, package = 'ape'), originals, overwrite = FALSE)
 file.copy(system.file('DESCRIPTION', package = 'ape'), originals, overwrite = FALSE)
-file.copy(file.path(R.home('share'), 'licenses/GPL-2'), file.path(dest, 'APE-DATA-GPL-2.txt'), overwrite = TRUE)
+file.copy(file.path(R.home('share'), 'licenses/GPL-3'), file.path(dest, 'APE-DATA-GPL-3.txt'), overwrite = TRUE)
 # Deterministic topology, labels and positive branch lengths; no runtime generation.
 balanced <- function(ids, named = FALSE, depth = 0L) {
     if (length(ids) == 1) return(sprintf('Sample%03d:%.3f', ids, 0.1 + (ids %% 7) / 20))

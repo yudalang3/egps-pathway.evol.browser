@@ -90,10 +90,10 @@ MTV-GUI 的 Creative mode 支持对已有树执行增加子节点、增加兄弟
 
 **两端实现：**
 
-- **`yytree`** 复用拱形节点坐标计算，并独立绘制三段连续轮廓。叶标签沿外法线方向放置，文字保持水平并支持 `left`、`center`、`right` 对齐。外轮廓支持多轨注释与 `arch_align` 的虚线延长。全零枝长边界见 `BLK-04`。 [YyTreeBridge.java](../rPackage/java/src/main/java/api/rpython/yytree/YyTreeBridge.java)
+- **`yytree`** 复用拱形节点坐标计算，并独立绘制三段连续轮廓。叶标签沿外法线方向放置，文字保持水平并支持 `left`、`center`、`right` 对齐。外轮廓支持多轨注释与 `arch_align` 的虚线延长；全零枝长树上 `arch` 保留中轴（$r = 0$），`arch_align` 固定 `outer = archRadius` 将虚线延至外轮廓且保留真实枝长为 `0.0`（见 `BLK-04`）。 [YyTreeBridge.java](../rPackage/java/src/main/java/api/rpython/yytree/YyTreeBridge.java)
 - **MTV-GUI** 按工作区宽度拟合拱高，沿连续轮廓绘制跨拱兄弟连接、谱系高亮和外侧标注。两侧叶标签水平朝外，拱顶标签沿外法线旋转，枝长文字沿真实枝段居中。非对称树、窄画布、标注与 SVG 导出已通过回归。 [RectHalfCircleLayout.java](../src/module/evolview/phylotree/visualization/layout/RectHalfCircleLayout.java) · [核查清单 `BLK-01`](audit_checklist_zh.md)
 
-需要回答的评价问题：该布局在哪些树形（平衡/非平衡、中等规模叶数）、画布纵横比和注释密度下能相比矩形、圆形及开放扇形（如 `ggtree` fan `open.angle = 180`）减少重叠或提升阅读准确率？全零枝长下 `arch_align` 的外轮廓退化如何处理？这些均为待验证问题。
+需要回答的评价问题：该布局在哪些树形（平衡/非平衡、中等规模叶数）、画布纵横比和注释密度下能相比矩形、圆形及开放扇形（如 `ggtree` fan `open.angle = 180`）减少重叠或提升阅读准确率？这些均为待验证问题。
 
 Alpha/Beta 螺旋可作为布局方法的补充说明：分别以阿基米德螺线的 $\alpha$ 或 $\beta$ 参数映射累计枝长（[螺旋布局说明](../docs/current/arch_spiral_layout_zh.md)）。Beta 模式的屏幕距离依赖角度，不能把全图欧氏长度直接解释为统一比例的进化距离。`spiralize` 已展示螺旋系统树，差异须落到具体参数映射。[L4]
 
