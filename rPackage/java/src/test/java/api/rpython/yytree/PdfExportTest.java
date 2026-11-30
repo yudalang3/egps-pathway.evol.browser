@@ -1,7 +1,10 @@
 package api.rpython.yytree;
 
+import com.itextpdf.text.pdf.PRStream;
+import com.itextpdf.text.pdf.PdfArray;
 import com.itextpdf.text.pdf.PdfDictionary;
 import com.itextpdf.text.pdf.PdfName;
+import com.itextpdf.text.pdf.PdfNumber;
 import com.itextpdf.text.pdf.PdfObject;
 import com.itextpdf.text.pdf.PdfReader;
 import com.itextpdf.text.pdf.PdfStream;
@@ -12,10 +15,14 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import javax.swing.JComponent;
 import java.awt.*;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Cross-platform PDF font discovery, recursive scan, and CJK/Unicode embedding regression test. */
 public final class PdfExportTest {
@@ -50,6 +57,90 @@ public final class PdfExportTest {
             }
         }
         return checked;
+    }
+
+    private static String collectFormStreams(PdfDictionary resources, Set<Integer> seen) throws IOException {
+        if (resources == null) return "";
+        StringBuilder sb = new StringBuilder();
+        PdfDictionary xobjects = resources.getAsDict(PdfName.XOBJECT);
+        if (xobjects != null) {
+            for (PdfName key : xobjects.getKeys()) {
+                PdfStream stream = xobjects.getAsStream(key);
+                if (stream instanceof PRStream pr && PdfName.FORM.equals(stream.getAsName(PdfName.SUBTYPE))) {
+                    int id = System.identityHashCode(stream);
+                    if (seen.add(id)) {
+                        sb.append(new String(PdfReader.getStreamBytes(pr), StandardCharsets.ISO_8859_1)).append('\n');
+                        sb.append(collectFormStreams(stream.getAsDict(PdfName.RESOURCES), seen));
+                    }
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static boolean hasFallbackFontMatching(PdfDictionary resources, Set<Integer> seen, boolean checkBold) {
+        if (resources == null) return false;
+        PdfDictionary fonts = resources.getAsDict(PdfName.FONT);
+        if (fonts != null) {
+            for (PdfName key : fonts.getKeys()) {
+                PdfDictionary font = fonts.getAsDict(key);
+                if (font == null) continue;
+                PdfName base = font.getAsName(PdfName.BASEFONT);
+                String baseName = base == null ? "" : base.toString().toLowerCase(Locale.ROOT);
+                if (baseName.contains("arial")) continue;
+                if (checkBold && baseName.contains("bold")) return true;
+                if (!checkBold) {
+                    PdfArray descendants = font.getAsArray(PdfName.DESCENDANTFONTS);
+                    PdfDictionary desc = descendants != null && !descendants.isEmpty()
+                        ? descendants.getAsDict(0).getAsDict(PdfName.FONTDESCRIPTOR)
+                        : font.getAsDict(PdfName.FONTDESCRIPTOR);
+                    PdfNumber angle = desc == null ? null : desc.getAsNumber(PdfName.ITALICANGLE);
+                    if (angle != null && Math.abs(angle.doubleValue()) > 0.1) return true;
+                }
+            }
+        }
+        PdfDictionary xobjects = resources.getAsDict(PdfName.XOBJECT);
+        if (xobjects != null) {
+            for (PdfName key : xobjects.getKeys()) {
+                PdfStream stream = xobjects.getAsStream(key);
+                if (stream != null && PdfName.FORM.equals(stream.getAsName(PdfName.SUBTYPE))) {
+                    int id = System.identityHashCode(stream);
+                    if (seen.add(id) && hasFallbackFontMatching(stream.getAsDict(PdfName.RESOURCES), seen, checkBold))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasItalicShearTm(String contentStream) {
+        Matcher m = Pattern.compile(
+            "([-+]?[0-9]*\\.?[0-9]+)\\s+([-+]?[0-9]*\\.?[0-9]+)\\s+([-+]?[0-9]*\\.?[0-9]+)\\s+([-+]?[0-9]*\\.?[0-9]+)\\s+[-+]?[0-9]*\\.?[0-9]+\\s+[-+]?[0-9]*\\.?[0-9]+\\s+Tm")
+            .matcher(contentStream);
+        while (m.find()) {
+            double c = Double.parseDouble(m.group(3));
+            if (Math.abs(c) > 0.05) return true;
+        }
+        return false;
+    }
+
+    private static JComponent singleStringCanvas(Font font, String text) {
+        return new JComponent() {
+            @Override public int getWidth() { return 300; }
+            @Override public int getHeight() { return 80; }
+            @Override public Dimension getSize() { return new Dimension(300, 80); }
+            @Override public void print(Graphics g) { paint(g); }
+            @Override public void paint(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                try {
+                    g.setColor(Color.WHITE);
+                    g.fillRect(0, 0, getWidth(), getHeight());
+                    g.setColor(Color.BLACK);
+                    g.setFont(font);
+                    g.drawString(text, 20, 50);
+                } finally { g.dispose(); }
+            }
+        };
     }
 
     public static void main(String[] args) throws Exception {
@@ -125,6 +216,42 @@ public final class PdfExportTest {
                     "Missing CJK fallback text under physical Latin font in PDF: " + extracted);
                 require(compact.contains("A\u05D0中B"), "Lost mixed-script glyphs: " + extracted);
             }
+
+            // Verify fallback runs preserve Bold and Italic styling (either real styled face or iText synthetic bold/italic).
+            Path boldPdf = tempRoot.resolve("bold-fallback.pdf");
+            PdfExport.save(singleStringCanvas(new Font("Arial", Font.BOLD, 14), "Bold中文B"), boldPdf.toFile(), dirs);
+            try (PDDocument doc = Loader.loadPDF(boldPdf.toFile())) {
+                String compact = new PDFTextStripper().getText(doc).replaceAll("\\s+", "");
+                require(compact.contains("Bold中文B"), "Missing bold mixed-script text: " + compact);
+            }
+            PdfReader boldReader = new PdfReader(boldPdf.toString());
+            try {
+                PdfDictionary res = boldReader.getPageN(1).getAsDict(PdfName.RESOURCES);
+                require(verifyEmbeddedFonts(res, new HashSet<>()) >= 2, "Expected embedded Latin + CJK fonts in bold-fallback.pdf");
+                String streamText = collectFormStreams(res, new HashSet<>());
+                boolean realBold = hasFallbackFontMatching(res, new HashSet<>(), true);
+                boolean syntheticBold = streamText.contains("2 Tr");
+                require(realBold || syntheticBold,
+                    "Bold styling lost on CJK fallback run (neither bold fallback face nor '2 Tr' synthetic bold found)");
+            } finally { boldReader.close(); }
+
+            Path italicPdf = tempRoot.resolve("italic-fallback.pdf");
+            PdfExport.save(singleStringCanvas(new Font("Arial", Font.ITALIC, 14), "Italic中文I"), italicPdf.toFile(), dirs);
+            try (PDDocument doc = Loader.loadPDF(italicPdf.toFile())) {
+                String compact = new PDFTextStripper().getText(doc).replaceAll("\\s+", "");
+                require(compact.contains("Italic中文I"), "Missing italic mixed-script text: " + compact);
+            }
+            PdfReader italicReader = new PdfReader(italicPdf.toString());
+            try {
+                PdfDictionary res = italicReader.getPageN(1).getAsDict(PdfName.RESOURCES);
+                require(verifyEmbeddedFonts(res, new HashSet<>()) >= 2, "Expected embedded Latin + CJK fonts in italic-fallback.pdf");
+                String streamText = collectFormStreams(res, new HashSet<>());
+                boolean realItalic = hasFallbackFontMatching(res, new HashSet<>(), false);
+                boolean syntheticItalic = hasItalicShearTm(streamText);
+                require(realItalic || syntheticItalic,
+                    "Italic styling lost on CJK fallback run (neither italic fallback face nor sheared Tm found)");
+            } finally { italicReader.close(); }
+
             byte[] savedPdf = Files.readAllBytes(pdfPath);
             try {
                 PdfExport.save(canvas, pdfPath.toFile(), List.of());

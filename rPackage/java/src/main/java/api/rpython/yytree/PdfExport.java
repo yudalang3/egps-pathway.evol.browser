@@ -311,16 +311,32 @@ final class PdfExport {
             return delegate.pdfToAwt(font, size);
         }
 
+        private static List<String> styledCandidates(String baseKey, Font requested) {
+            if (requested.isBold() && requested.isItalic()) {
+                return List.of(baseKey + " Bold Italic", baseKey + " Bold", baseKey + " Italic", baseKey);
+            }
+            if (requested.isBold()) {
+                return List.of(baseKey + " Bold", baseKey);
+            }
+            if (requested.isItalic()) {
+                return List.of(baseKey + " Italic", baseKey);
+            }
+            return List.of(baseKey);
+        }
+
         Font fallbackFont(Font requested, int codePoint) {
-            for (String key : fallbackKeys) {
-                BaseFont pdfFont = loadBaseFont(delegate, key, verifiedFonts);
-                if (pdfFont == null || !pdfFont.charExists(codePoint)) continue;
-                String path = delegate.getMapper().get(key).fontName;
-                Font physical = physicalFonts.computeIfAbsent(path, ResolvedMapper::loadPhysicalFont);
-                if (physical == null) continue;
-                Font derived = physical.deriveFont(requested.getStyle(), requested.getSize2D())
-                    .deriveFont(requested.getTransform());
-                return new MappedRunFont(derived, key + "." + requested.getStyle(), pdfFont);
+            for (String baseKey : fallbackKeys) {
+                for (String key : styledCandidates(baseKey, requested)) {
+                    DefaultFontMapper.BaseFontParameters params = delegate.getMapper().get(key);
+                    if (params == null) continue;
+                    BaseFont pdfFont = loadBaseFont(delegate, key, verifiedFonts);
+                    if (pdfFont == null || !pdfFont.charExists(codePoint)) continue;
+                    Font physical = physicalFonts.computeIfAbsent(params.fontName, ResolvedMapper::loadPhysicalFont);
+                    if (physical == null) continue;
+                    Font derived = physical.deriveFont(requested.getStyle(), requested.getSize2D())
+                        .deriveFont(requested.getTransform());
+                    return new MappedRunFont(derived, key + "." + requested.getStyle(), pdfFont);
+                }
             }
             throw new IllegalArgumentException(String.format(Locale.ROOT,
                 "No embeddable PDF font covers U+%04X. Install a TrueType font or set YYTREE_FONT_DIR.", codePoint));
@@ -360,6 +376,8 @@ final class PdfExport {
             this.pdfFont = pdfFont;
         }
 
+        // Match getFontName() so iText 5.1.3 enables synthetic bold/italic on regular-only fallback faces.
+        @Override public String getName() { return cacheKey; }
         @Override public String getFontName() { return cacheKey; }
         @Override public String getFontName(Locale locale) { return cacheKey; }
     }

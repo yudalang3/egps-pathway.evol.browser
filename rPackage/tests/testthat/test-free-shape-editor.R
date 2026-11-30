@@ -62,4 +62,12 @@ test_that("all 17 editor scenarios replay their layers and round-trip through RD
   expect_error(verify_replay_evidence(fixtures, audit), "Z-order probe")
   expect_false(replay_equal(600 + 1e-10, 600, replay_geometry_tol))
   expect_true(replay_equal(600 + 5e-13, 600, replay_geometry_tol))
+  first_actual <- jsonlite::fromJSON(.scene_json(eval(parse(text = paste("base_plot", fixtures[[1]]$code)))),
+                                     simplifyVector = FALSE)$layers
+  first_with_null <- first_actual
+  first_with_null[[1]]$extra_null <- NULL
+  expect_error(verify_replay_layers(first_with_null, fixtures[[1]]), NA)
+  first_with_extra <- first_actual
+  first_with_extra[[1]]$unexpected_field <- 1
+  expect_error(verify_replay_layers(first_with_extra, fixtures[[1]]), "unexpected extra field")
 })

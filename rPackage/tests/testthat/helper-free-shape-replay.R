@@ -64,6 +64,22 @@ verify_replay_layers <- function(actual, fixture) {
       if (!replay_equal(value, reference, tolerance))
         stop(name, ": layer ", i, " field ", key, " differs", call. = FALSE)
     }
+    extra_keys <- setdiff(names(actual[[i]]), names(expected[[i]]))
+    extra_non_null <- extra_keys[!vapply(extra_keys, function(k) is.null(actual[[i]][[k]]), logical(1L))]
+    # R's .free()/.scene_json() emit inert carrier fields (fill via partial match of fill_color,
+    # and zero-width default stroke on text/free_heatmap) that Java fixtures omit; validate their values
+    # and reject any other unexpected non-null field.
+    unexpected <- character()
+    for (k in extra_non_null) {
+      val <- actual[[i]][[k]]
+      allowed <- (k == "fill" && !is.null(expected[[i]]$fill_color) && identical(val, expected[[i]]$fill_color)) ||
+        (k == "line_thickness" && expected[[i]]$type %in% c("text", "free_heatmap") && identical(as.numeric(val), 0)) ||
+        (k == "line_type" && expected[[i]]$type %in% c("text", "free_heatmap") && identical(val, "solid"))
+      if (!allowed) unexpected <- c(unexpected, k)
+    }
+    if (length(unexpected) > 0L)
+      stop(name, ": layer ", i, " has unexpected extra field(s): ",
+           paste(unexpected, collapse = ", "), call. = FALSE)
   }
   if (name == replay_names[1L]) {
     stopifnot(all(c("relative", "percent", "pixel") %in% vapply(actual, function(layer) layer$mode, "")),
