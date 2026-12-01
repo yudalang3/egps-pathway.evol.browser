@@ -26,9 +26,92 @@ import json
 import plistlib
 import subprocess
 import tempfile
+import io
 
 from check_egps_launchers import check_launchers, require_arm64
-from check_license_compliance import check_egps_zip
+from check_license_compliance import check_egps_zip, check_jar, check_shell_jar
+
+PROJECTS = ("egps-base", "egps-shell", "egps-chorddiagram", "egps-heatmap",
+            "egps-sanky-venn", "egps-SeqTools", "egps-pathway.evol.browser", "egps-mutationPre")
+
+
+def macos_jars(collections: Path) -> dict[str, bytes]:
+    jars = {}
+    for project in PROJECTS:
+        name = "egps-pathway.browser-0.0.1.jar" if project == "egps-pathway.evol.browser" else project + "-0.0.1.jar"
+        payload = (collections / project / name).read_bytes()
+        with zipfile.ZipFile(io.BytesIO(payload)) as jar:
+            if jar.testzip() is not None:
+                raise ValueError(f"Corrupt source JAR: {name}")
+        jars[name] = payload
+    return jars
+
+
+def check_macos_jars(root, baseline, candidate, jars):
+    with zipfile.ZipFile(baseline) as old, zipfile.ZipFile(candidate) as new:
+        if old.namelist() != new.namelist() or old.comment != new.comment:
+            raise ValueError("macOS archive membership or comment changed")
+        counts = {name: 0 for name in jars}
+        for before, after in zip(old.infolist(), new.infolist()):
+            for attr in ("filename", "date_time", "compress_type", "comment", "extra", "create_system",
+                         "create_version", "extract_version", "flag_bits", "internal_attr", "external_attr", "volume"):
+                if getattr(before, attr) != getattr(after, attr):
+                    raise ValueError(f"macOS member metadata changed: {before.filename}: {attr}")
+            name = before.filename.rsplit("/", 1)[-1]
+            is_module = any(f"/Resources/{folder}/" in before.filename for folder in ("dependency-egps", "eGPS_lib")) and name in jars
+            expected = jars[name] if is_module else old.read(before)
+            if new.read(after) != expected:
+                raise ValueError(f"macOS member payload mismatch: {before.filename}")
+            if is_module:
+                counts[name] += 1
+        if any(count == 0 for count in counts.values()):
+            raise ValueError(f"Missing macOS module JARs: {counts}")
+        if new.testzip() is not None:
+            raise ValueError("Corrupt macOS candidate ZIP")
+    check_jar(root, jars["egps-pathway.browser-0.0.1.jar"], "macOS module")
+    check_shell_jar(root, jars["egps-shell-0.0.1.jar"], "macOS shell")
+
+
+def update_macos_jars(baseline, candidate, jars):
+    with zipfile.ZipFile(baseline) as old, zipfile.ZipFile(candidate, "w", allowZip64=True) as new:
+        new.comment = old.comment
+        for info in old.infolist():
+            name = info.filename.rsplit("/", 1)[-1]
+            replace = any(f"/Resources/{folder}/" in info.filename for folder in ("dependency-egps", "eGPS_lib")) and name in jars
+            new.writestr(clone_zipinfo(info), jars[name] if replace else old.read(info))
+
+
+def publish_candidates(asserts, candidates, names, run_dir, validate, metadata=None):
+    """Validate the complete batch before making any published file changes."""
+    for name in names:
+        validate(candidates / name)
+    originals = run_dir / "published-originals"
+    originals.mkdir()
+    existed = {}
+    for name in names:
+        existed[name] = (asserts / name).exists()
+        if existed[name]:
+            shutil.copy2(asserts / name, originals / name)
+    hashes = {name: hashlib.sha256((candidates / name).read_bytes()).hexdigest() for name in names}
+    attempted = []
+    try:
+        for name in names:
+            attempted.append(name)
+            os.replace(candidates / name, asserts / name)
+        manifest = {**(metadata or {}), "output_sha256": hashes,
+                    "input_sha256": {name: hashlib.sha256((originals / name).read_bytes()).hexdigest()
+                                     for name in names if existed[name]}}
+        (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    except BaseException:
+        for name in reversed(attempted):
+            if existed[name]:
+                recovery = asserts / ("." + name + ".restore")
+                shutil.copy2(originals / name, recovery)
+                os.replace(recovery, asserts / name)
+            else:
+                (asserts / name).unlink(missing_ok=True)
+        raise
+    return hashes
 
 
 DEFAULT_ZIPS = (
@@ -233,15 +316,15 @@ def main() -> None:
     parser.add_argument("--sha256-out", type=Path, default=None)
     parser.add_argument("--macos-launcher", type=Path)
     parser.add_argument("--platform-source-commit", default=None)
+    parser.add_argument("--candidate-dir", type=Path, help="Publish a batch of prebuilt candidates")
+    parser.add_argument("--collections-dir", type=Path, default=root.parent)
     args = parser.parse_args()
 
     backup_dir = args.backup_dir or (args.asserts_dir / "backup_pre_blk06")
-    pathway_bytes = args.pathway_jar.read_bytes()
-    shell_bytes = args.shell_jar.read_bytes()
-    sha_lines = [
-        f"{hashlib.sha256(pathway_bytes).hexdigest()}  {args.pathway_jar}",
-        f"{hashlib.sha256(shell_bytes).hexdigest()}  {args.shell_jar}",
-    ]
+    needs_repackage = args.candidate_dir is None and (args.macos_launcher is not None or any("macOS" not in name for name in args.zips))
+    pathway_bytes = args.pathway_jar.read_bytes() if needs_repackage else None
+    shell_bytes = args.shell_jar.read_bytes() if needs_repackage else None
+    sha_lines = []
 
     if not args.zips or len(set(args.zips)) != len(args.zips):
         parser.error("Select at least one unique ZIP name")
@@ -254,29 +337,31 @@ def main() -> None:
     originals.mkdir()
     candidates.mkdir()
     launcher = args.macos_launcher.read_bytes() if args.macos_launcher else None
+    jars = macos_jars(args.collections_dir) if any("macOS" in name for name in args.zips) and launcher is None else None
     for name in args.zips:
-        shutil.copy2(args.asserts_dir / name, originals / name)
-        shutil.copy2(originals / name, candidates / name)
-    for name in args.zips:
-        sha256, stats = repackage_zip(candidates / name, run_dir / "inputs", args.license_dir,
+        if "macOS" in name and launcher is None:
+            update_macos_jars(args.asserts_dir / name, candidates / name, jars)
+        elif args.candidate_dir is not None:
+            shutil.copy2(args.candidate_dir / name, candidates / name)
+        else:
+            shutil.copy2(args.asserts_dir / name, originals / name)
+            shutil.copy2(originals / name, candidates / name)
+            repackage_zip(candidates / name, run_dir / "inputs", args.license_dir,
                                      pathway_bytes, shell_bytes, launcher)
-        sha_lines.append(f"{sha256}  {args.asserts_dir / name}")
-        print(f"Validated {name}: sha256={sha256} stats={stats}")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True).strip())
-    input_hashes = {name: hashlib.sha256((originals / name).read_bytes()).hexdigest() for name in args.zips}
-    replaced = []
-    try:
-        for name in args.zips:
-            os.replace(candidates / name, args.asserts_dir / name)
-            replaced.append(name)
-    except OSError:
-        for name in reversed(replaced):
-            shutil.copy2(originals / name, args.asserts_dir / name)
-        raise
-    (run_dir / "manifest.json").write_text(json.dumps({"commit": commit, "working_tree_dirty": dirty,
-        "platform_source_commit": args.platform_source_commit, "input_sha256": input_hashes,
-        "sha256": sha_lines}, indent=2), encoding="utf-8")
+    def validate(path):
+        if "macOS" in path.name and launcher is None:
+            check_macos_jars(root, args.asserts_dir / path.name, path, jars)
+        else:
+            check_egps_zip(root, path)
+            check_launchers(path)
+    hashes = publish_candidates(args.asserts_dir, candidates, args.zips, run_dir, validate,
+        {"commit": commit, "working_tree_dirty": dirty, "platform_source_commit": args.platform_source_commit,
+         "macos_policy": "jars-only" if jars else "native-or-unselected",
+         "macos_source_jars_sha256": {name: hashlib.sha256(payload).hexdigest() for name, payload in (jars or {}).items()}})
+    sha_lines = [f"{digest}  {args.asserts_dir / name}" for name, digest in hashes.items()]
+    print(f"Published {len(hashes)} validated ZIPs. Manifest: {run_dir / 'manifest.json'}")
 
     if args.sha256_out is not None:
         args.sha256_out.parent.mkdir(parents=True, exist_ok=True)
