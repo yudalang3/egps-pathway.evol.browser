@@ -1,24 +1,42 @@
 $ErrorActionPreference = 'Stop'
-$projectRoot = Split-Path -Parent $PSScriptRoot
+$projectRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 Set-Location -LiteralPath $projectRoot
-$buildOutput = Join-Path $projectRoot 'out/production/egps-pathway.evol.browser'
+$buildOutput = [IO.Path]::GetFullPath((Join-Path $projectRoot 'out/production/egps-pathway.evol.browser'))
+$testOutput = [IO.Path]::GetFullPath((Join-Path $projectRoot 'out/test-classes/scale-bar'))
+if (-not $testOutput.StartsWith($projectRoot + [IO.Path]::DirectorySeparatorChar)) { throw 'Unsafe test output.' }
 $temporaryOutput = Join-Path $projectRoot 'temp/scale-bar'
 $logOutput = Join-Path $projectRoot 'logs'
-New-Item -ItemType Directory -Force $buildOutput, $temporaryOutput, $logOutput | Out-Null
+New-Item -ItemType Directory -Force $temporaryOutput, $logOutput | Out-Null
 
-& java -version 2>&1 | ForEach-Object { "$_" } | Tee-Object (Join-Path $logOutput 'scale-bar-java.log')
-$sourceList = Join-Path $temporaryOutput 'sources.txt'
-& rg --files src -g '*.java' | Set-Content -LiteralPath $sourceList -Encoding utf8
-& javac -encoding UTF-8 -d $buildOutput -cp 'dependency-egps/*' "@$sourceList" 2>&1 |
-    ForEach-Object { "$_" } | Tee-Object (Join-Path $logOutput 'scale-bar-compile.log')
-if ($LASTEXITCODE -ne 0) { throw 'Java compilation failed.' }
-
-$resourceFiles = & rg --files src/module -g '*.svg' -g '*.png' -g '*.jpg' -g '*.gif' -g '*.ico' -g '*.txt' -g '*.html' -g '*.json'
-foreach ($resourceFile in $resourceFiles) {
-    $destination = Join-Path $buildOutput $resourceFile.Substring(4)
-    New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
-    Copy-Item -LiteralPath $resourceFile -Destination $destination -Force
+$prevErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    & java -version 2>&1 | ForEach-Object { "$_" } | Tee-Object (Join-Path $logOutput 'scale-bar-java.log')
+    & cmd /c compile.bat 2>&1 |
+        ForEach-Object { "$_" } | Tee-Object (Join-Path $logOutput 'scale-bar-compile.log')
+    $buildExitCode = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $prevErrorAction
 }
+if ($buildExitCode -ne 0) { throw 'Production Java compilation failed.' }
+
+if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Recurse -Force }
+New-Item -ItemType Directory -Force $testOutput | Out-Null
+$sourceList = Join-Path $temporaryOutput 'test-sources.txt'
+$testSources = Get-ChildItem -LiteralPath 'src/test' -Recurse -File -Filter '*.java' |
+    Where-Object Name -ne 'ReleaseLaunchProbe.java' |
+    ForEach-Object { '"' + $_.FullName.Replace('\', '/') + '"' }
+[IO.File]::WriteAllLines($sourceList, [string[]]$testSources, [Text.UTF8Encoding]::new($false))
+$prevErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    & javac -encoding UTF-8 -d $testOutput -cp "$buildOutput;dependency-egps/*" "@$sourceList" 2>&1 |
+        ForEach-Object { "$_" } | Tee-Object (Join-Path $logOutput 'scale-bar-compile.log') -Append
+    $testBuildExitCode = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $prevErrorAction
+}
+if ($testBuildExitCode -ne 0) { throw 'Test Java compilation failed.' }
 
 $tests = @(
     'module.evolview.phylotree.visualization.layout.ScaleBarRegressionTest',
@@ -35,7 +53,7 @@ $summary = Join-Path $logOutput 'scale-bar-verification.tsv'
 "Test`tResult" | Set-Content -LiteralPath $summary -Encoding utf8
 foreach ($test in $tests) {
     $testName = $test.Split('.')[-1]
-    & java -cp "$buildOutput;dependency-egps/*" $test 2>&1 |
+    & java -cp "$testOutput;$buildOutput;dependency-egps/*" $test 2>&1 |
         ForEach-Object { "$_" } | Tee-Object (Join-Path $logOutput "scale-bar-$testName.log")
     $result = if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' }
     "$test`t$result" | Add-Content -LiteralPath $summary -Encoding utf8

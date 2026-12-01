@@ -157,7 +157,14 @@ jobs:
           fi
           export EGPS_DEPENDENCIES="${dependencies[0]}"
           PYTHON_BIN=python bash build_jar_and_move.sh --build-only temp/ci-module/egps-pathway.browser-0.0.1.jar
-          java -Djava.awt.headless=true -cp "temp/ci-module/egps-pathway.browser-0.0.1.jar:$EGPS_DEPENDENCIES/*" \
+          rm -rf temp/ci-module/test-classes
+          mkdir -p temp/ci-module/test-classes
+          javac -encoding UTF-8 \
+            -d temp/ci-module/test-classes \
+            -cp "temp/ci-module/egps-pathway.browser-0.0.1.jar:$EGPS_DEPENDENCIES/*" \
+            src/test/module/evolview/moderntreeviewer/ModernTreeExamplesTest.java
+          java -Djava.awt.headless=true \
+            -cp "temp/ci-module/test-classes:temp/ci-module/egps-pathway.browser-0.0.1.jar:$EGPS_DEPENDENCIES/*" \
             module.evolview.moderntreeviewer.ModernTreeExamplesTest
 
       - name: Install Poppler

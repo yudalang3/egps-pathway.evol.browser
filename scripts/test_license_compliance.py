@@ -24,6 +24,30 @@ def make_jar_bytes(entries: dict[str, bytes]) -> bytes:
 
 
 class ModuleJarLicenseTest(unittest.TestCase):
+    def test_rejects_test_only_classes_and_allows_production_test_named_classes(self):
+        root = Path(__file__).resolve().parents[1]
+        resources = {name: path.read_bytes() for name, path in module_resources(root).items()}
+        forbidden_entries = (
+            "ReleaseLaunchProbe.class",
+            "ReleaseLaunchProbe$1.class",
+            "test/AdHocHelper.class",
+            "test/module/evoltreio/FormatAwareNewickParserTest.class",
+            "module/evolview/moderntreeviewer/ModernTreeExamplesTest.class",
+            "module/evolview/moderntreeviewer/CreativeModeRegressionTest$MainFace.class",
+        )
+        for entry in forbidden_entries:
+            with self.subTest(entry=entry):
+                with self.assertRaises(AssertionError) as error:
+                    self.check_resources(root, {**resources, entry: b"test-only bytecode"})
+                self.assertIn(f"test-only entry {entry}", str(error.exception))
+
+        allowed_production_entries = {
+            "api/rpython/TestJFrame.class": b"prod bytecode",
+            "module/remnant/datapanel/informationArea/JTableDefaultTableModelTest.class": b"prod bytecode",
+            "module/remnant/datapanel/informationArea/JTableDefaultTableModelTest$1.class": b"prod bytecode",
+        }
+        self.check_resources(root, {**resources, **allowed_production_entries})
+
     def test_valid_and_invalid_resource_payloads(self):
         root = Path(__file__).resolve().parents[1]
         resources = {name: path.read_bytes() for name, path in module_resources(root).items()}

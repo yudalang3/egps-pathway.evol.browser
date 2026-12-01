@@ -29,6 +29,10 @@ FORBIDDEN_PROPRIETARY_TERMS = (
 )
 REMOVED_LEGACY_JARS = re.compile(r"^(?:activation|javax\.mail)(?:-|\.jar)", re.IGNORECASE)
 UNIX_EXEC_SUFFIXES = ("/start.sh", "/launch.sh", "/jre/bin/java", "/Home/bin/java")
+JAVA_PACKAGE_RE = re.compile(r"(?m)^\s*package\s+([A-Za-z_][\w.]*)\s*;")
+JAVA_TOP_LEVEL_TYPE_RE = re.compile(
+    r"(?m)^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)\b"
+)
 
 
 def require(condition: bool, message: str) -> None:
@@ -131,9 +135,31 @@ def unique_member(archive: zipfile.ZipFile, members: list[str], description: str
     return content
 
 
+def test_class_prefixes(root: Path) -> set[str]:
+    prefixes: set[str] = {"ReleaseLaunchProbe"}
+    test_root = root / "src/test"
+    if not test_root.is_dir():
+        return prefixes
+    for java_file in test_root.rglob("*.java"):
+        text = java_file.read_text(encoding="utf-8", errors="ignore")
+        pkg_match = JAVA_PACKAGE_RE.search(text)
+        pkg_prefix = f"{pkg_match.group(1).replace('.', '/')}/" if pkg_match else ""
+        prefixes.add(f"{pkg_prefix}{java_file.stem}")
+        for type_name in JAVA_TOP_LEVEL_TYPE_RE.findall(text):
+            prefixes.add(f"{pkg_prefix}{type_name}")
+    return prefixes
+
+
 def check_jar(root: Path, contents: bytes, source: str) -> None:
+    forbidden_test_prefixes = test_class_prefixes(root)
     with zipfile.ZipFile(io.BytesIO(contents)) as jar:
         names = jar.namelist()
+        for entry in names:
+            if not entry.endswith(".class"):
+                continue
+            top_level = entry[:-6].split("$", 1)[0]
+            is_test_only = entry.startswith("test/") or top_level in forbidden_test_prefixes
+            require(not is_test_only, f"JAR {source} contains test-only entry {entry}")
         require(not any(name.rsplit("/", 1)[-1] == "APE-DATA-GPL-2.txt" for name in names),
                 f"JAR {source} still contains APE-DATA-GPL-2.txt")
         for entry, canonical in module_resources(root).items():

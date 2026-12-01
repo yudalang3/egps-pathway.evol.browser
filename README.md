@@ -72,7 +72,7 @@ bash compile.sh
 **Windows PowerShell:**
 
 ```powershell
-Get-ChildItem -Path src -Recurse -Filter *.java |
+Get-ChildItem -Path src/api, src/module -Recurse -File -Filter *.java |
   ForEach-Object { $_.FullName } |
   Set-Content -Path "$env:TEMP\egps_pathway_sources.txt" -Encoding ASCII
 
@@ -88,7 +88,7 @@ javac -encoding UTF-8 `
 javac -encoding UTF-8 \
   -d ./out/production/egps-pathway.evol.browser \
   -cp "dependency-egps/*" \
-  $(find src -name "*.java")
+  $(find src/api src/module -type f -name "*.java")
 ```
 
 ### Build Output

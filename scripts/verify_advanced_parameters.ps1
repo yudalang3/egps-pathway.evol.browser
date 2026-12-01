@@ -3,19 +3,35 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 Set-Location -LiteralPath $projectRoot
 $buildTarget = [IO.Path]::GetFullPath((Join-Path $projectRoot 'out/production/egps-pathway.evol.browser'))
+$testTarget = [IO.Path]::GetFullPath((Join-Path $projectRoot 'out/test-classes/advanced-parameters'))
 if (-not $buildTarget.StartsWith($projectRoot + [IO.Path]::DirectorySeparatorChar)) { throw 'Build output must stay inside the workspace.' }
-if (Test-Path -LiteralPath $buildTarget) { Remove-Item -LiteralPath $buildTarget -Recurse -Force }
-New-Item -ItemType Directory -Force $buildTarget, (Join-Path $projectRoot 'temp'), (Join-Path $projectRoot 'logs') | Out-Null
-Get-ChildItem src -Recurse -Filter *.java | ForEach-Object FullName | Set-Content temp/advanced-sources.txt -Encoding ascii
-& javac '-J-Duser.language=en' -encoding UTF-8 -d $buildTarget -cp 'dependency-egps/*' '@temp/advanced-sources.txt' *> logs/advanced-build.log
-if ($LASTEXITCODE -ne 0) { Get-Content logs/advanced-build.log; throw 'Production compilation failed.' }
-$resourceExtensions = '.svg','.png','.jpg','.gif','.ico','.txt','.properties','.xml','.json','.html','.fas','.fasta','.fa'
-Get-ChildItem src/module -Recurse -File | Where-Object { $_.Extension -in $resourceExtensions } | ForEach-Object {
-    $relative = [IO.Path]::GetRelativePath((Join-Path $projectRoot 'src'), $_.FullName)
-    $target = Join-Path $buildTarget $relative
-    New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($target)) | Out-Null
-    Copy-Item -LiteralPath $_.FullName -Destination $target
+if (-not $testTarget.StartsWith($projectRoot + [IO.Path]::DirectorySeparatorChar)) { throw 'Test output must stay inside the workspace.' }
+New-Item -ItemType Directory -Force (Join-Path $projectRoot 'temp'), (Join-Path $projectRoot 'logs') | Out-Null
+$prevErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    & cmd /c compile.bat *> logs/advanced-build.log
+    $buildExitCode = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $prevErrorAction
 }
+if ($buildExitCode -ne 0) { Get-Content logs/advanced-build.log; throw 'Production compilation failed.' }
+if (Test-Path -LiteralPath $testTarget) { Remove-Item -LiteralPath $testTarget -Recurse -Force }
+New-Item -ItemType Directory -Force $testTarget | Out-Null
+$testSources = Get-ChildItem -LiteralPath 'src/test' -Recurse -File -Filter '*.java' |
+    Where-Object Name -ne 'ReleaseLaunchProbe.java' |
+    ForEach-Object { '"' + $_.FullName.Replace('\', '/') + '"' }
+[IO.File]::WriteAllLines((Join-Path $projectRoot 'temp/advanced-test-sources.txt'), [string[]]$testSources, [Text.UTF8Encoding]::new($false))
+$prevErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    & javac '-J-Duser.language=en' -encoding UTF-8 -d $testTarget -cp "$buildTarget;dependency-egps/*" '@temp/advanced-test-sources.txt' *>> logs/advanced-build.log
+    $testBuildExitCode = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $prevErrorAction
+}
+if ($testBuildExitCode -ne 0) { Get-Content logs/advanced-build.log; throw 'Test compilation failed.' }
+$testClasspath = "$testTarget;$buildTarget;dependency-egps/*"
 $tests = @(
     'module.evolview.moderntreeviewer.TreeSettingsRegressionTest',
     'module.evolview.moderntreeviewer.TreeParameterAuditTest',
@@ -30,11 +46,11 @@ $tests = @(
 foreach ($test in $tests) {
     $testName = $test.Split('.')[-1]
     $headless = if ($testName -in @('TreeSettingsRegressionTest', 'TreeParameterAuditTest')) { 'false' } else { 'true' }
-    & java "-Djava.awt.headless=$headless" -cp "$buildTarget;dependency-egps/*" $test *> "logs/advanced-$testName.log"
+    & java "-Djava.awt.headless=$headless" -cp $testClasspath $test *> "logs/advanced-$testName.log"
     if ($LASTEXITCODE -ne 0) { Get-Content "logs/advanced-$testName.log" -Tail 25; throw "$testName failed." }
     Write-Output "$testName passed"
 }
 if ($UpdateReference) {
-    & java '-Djava.awt.headless=true' -cp "$buildTarget;dependency-egps/*" module.evolview.moderntreeviewer.TreeParameterAuditTest --write-docs
+    & java '-Djava.awt.headless=true' -cp $testClasspath module.evolview.moderntreeviewer.TreeParameterAuditTest --write-docs
     if ($LASTEXITCODE -ne 0) { throw 'Parameter reference generation failed.' }
 }

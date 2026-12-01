@@ -15,7 +15,25 @@ if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
 mkdir "%OUT_DIR%"
 
 echo Compiling Java sources...
-dir /s /b src\*.java > "%SOURCE_LIST%"
+if not exist "src\api" (
+    echo Missing source directory: src\api
+    exit /b 1
+)
+if not exist "src\module" (
+    echo Missing source directory: src\module
+    exit /b 1
+)
+(
+    for /f "delims=" %%F in ('dir /s /b src\api\*.java src\module\*.java 2^>nul') do (
+        set "JAVA_FILE=%%~fF"
+        set "JAVA_FILE=!JAVA_FILE:\=/!"
+        echo "!JAVA_FILE!"
+    )
+) > "%SOURCE_LIST%"
+for %%S in ("%SOURCE_LIST%") do if %%~zS==0 (
+    echo No Java source files found under src\api or src\module.
+    exit /b 1
+)
 javac -encoding UTF-8 -d "%OUT_DIR%" -cp "dependency-egps/*" @"%SOURCE_LIST%"
 if errorlevel 1 (
     echo Java compilation failed.

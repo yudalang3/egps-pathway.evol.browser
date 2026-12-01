@@ -22,10 +22,21 @@ mkdir -p "$output_dir"
 
 # 2. 编译 Java 源代码
 echo "☕ 编译 Java 源代码..."
+source_list="$(mktemp)"
+trap 'rm -f -- "$source_list"' EXIT
+find src/api src/module -type f -name '*.java' | sort | while IFS= read -r file; do
+    escaped="${file//\\/\\\\}"
+    escaped="${escaped//\"/\\\"}"
+    printf '"%s"\n' "$escaped"
+done > "$source_list"
+if [ ! -s "$source_list" ]; then
+    echo "❌ 未找到任何 Java 源文件" >&2
+    exit 1
+fi
 javac -encoding UTF-8 \
       -d "$output_dir" \
       -cp "${EGPS_DEPENDENCIES:-dependency-egps}/*" \
-      $(find src -name "*.java")
+      "@$source_list"
 
 if [ $? -eq 0 ]; then
     echo "✅ Java 编译成功"
