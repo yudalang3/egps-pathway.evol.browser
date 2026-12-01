@@ -1,6 +1,6 @@
 # Native installation and export checks against a freshly built package archive.
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 5L)
+if (!length(args) %in% c(5L, 6L))
   stop("Usage: Rscript --vanilla scripts/validate_yytree_runtime.R EGPS_HOME ARCHIVE PYTHON PDFTOPPM REPORT_DIR")
 egps <- normalizePath(args[1], winslash = "/", mustWork = TRUE)
 archive <- normalizePath(args[2], winslash = "/", mustWork = TRUE)
@@ -38,7 +38,7 @@ if (windows && endsWith(archive, ".zip")) {
 .libPaths(c(lib, .libPaths()))
 library(yytree, lib.loc = lib)
 root <- yytree:::.resolve_egps_root(egps)
-bundled <- yytree:::.resolve_java_runtime(root, java_home = "")
+bundled <- yytree:::.resolve_java_runtime(root, java_home = if (length(args) == 6L && args[6] == "--allow-system-java") Sys.getenv("JAVA_HOME") else "")
 config <- config_yytree(egps)
 probe <- jsonlite::fromJSON(config$probe)
 stopifnot(identical(config$java, bundled$java))

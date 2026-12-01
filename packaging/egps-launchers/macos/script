@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+exec ./jre/Contents/Home/bin/java -cp './dependency-egps/*' -XX:+UseG1GC -splash:./laucher.gif -Xms256m -Xmx8g egps2.Launcher "$@"

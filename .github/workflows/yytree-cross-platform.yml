@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'rPackage/**'
+      - 'packaging/**'
+      - 'scripts/*egps*'
       - 'scripts/*yytree*'
       - 'scripts/compare_png_pixels.py'
       - 'scripts/*license_compliance.py'
@@ -18,6 +20,8 @@ on:
   pull_request:
     paths:
       - 'rPackage/**'
+      - 'packaging/**'
+      - 'scripts/*egps*'
       - 'scripts/*yytree*'
       - 'scripts/compare_png_pixels.py'
       - 'scripts/*license_compliance.py'
@@ -37,6 +41,10 @@ on:
         default: ''
       egps_linux_url:
         description: 'Optional URL to eGPS2 Linux x64 archive for full integration checks'
+        required: false
+        default: ''
+      egps_windows_nojre_url:
+        description: 'Windows x64 archive without a bundled JRE'
         required: false
         default: ''
       egps_macos_url:
@@ -96,6 +104,7 @@ jobs:
         run: |
           python scripts/test_yytree_archives.py
           python scripts/test_license_compliance.py
+          python scripts/test_egps_release.py
           python scripts/check_yytree_archives.py temp/ci-check/yytree_*.tar.gz
           python scripts/check_license_compliance.py
 
@@ -105,11 +114,28 @@ jobs:
         run: echo "Native integration pending for ${{ matrix.os }} (eGPS2 ZIP URL not supplied)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK 25
-        if: (github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != '') || (runner.os == 'Linux' && vars.EGPS_BUILD_DEPENDENCIES_URL != '')
+        if: (github.event_name == 'workflow_dispatch' && (inputs[matrix.url_input] != '' || (runner.os == 'Windows' && inputs.egps_windows_nojre_url != ''))) || (runner.os == 'Linux' && vars.EGPS_BUILD_DEPENDENCIES_URL != '')
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
+
+      - name: Build native ARM64 launcher
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p temp/macos-launcher
+          clang -arch arm64 -Wall -Wextra -Werror packaging/egps-launchers/macos/launcher.c -o temp/macos-launcher/eGPS_v1.0
+          codesign --force --sign - temp/macos-launcher/eGPS_v1.0
+          codesign --verify --strict temp/macos-launcher/eGPS_v1.0
+          file temp/macos-launcher/eGPS_v1.0
+
+      - name: Upload ARM64 launcher
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: egps-macos-launcher-${{ github.sha }}
+          path: temp/macos-launcher/eGPS_v1.0
 
       - name: Build and verify the module JAR
         if: runner.os == 'Linux'
@@ -135,7 +161,7 @@ jobs:
             module.evolview.moderntreeviewer.ModernTreeExamplesTest
 
       - name: Install Poppler
-        if: github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
+        if: github.event_name == 'workflow_dispatch' && (inputs[matrix.url_input] != '' || (runner.os == 'Windows' && inputs.egps_windows_nojre_url != ''))
         shell: bash
         run: |
           case "$RUNNER_OS" in
@@ -176,9 +202,28 @@ jobs:
           Rscript --vanilla scripts/validate_yytree_runtime.R "temp/ci-egps/$EGPS_FOLDER" \
             "${archives[0]}" python pdftoppm logs/ci-native 2>&1 | tee logs/ci-native/validation.log
           python scripts/check_license_compliance.py --egps-zip "$YYTREE_EGPS_ARCHIVE" 2>&1 | tee logs/ci-native/release-licenses.log
+          python scripts/check_egps_launchers.py --egps-zip "$YYTREE_EGPS_ARCHIVE"
+          python scripts/test_egps_startup.py --egps-home "temp/ci-egps/$EGPS_FOLDER" --report-dir logs/ci-native/startup
+
+      - name: Validate Windows no-JRE edition
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch' && inputs.egps_windows_nojre_url != ''
+        shell: bash
+        env:
+          EGPS_URL: ${{ inputs.egps_windows_nojre_url }}
+        run: |
+          mkdir -p temp/ci-nojre logs/ci-native/nojre
+          curl --fail --location --proto '=https' "$EGPS_URL" -o temp/ci-nojre/windows_noJRE.zip
+          python scripts/check_license_compliance.py --egps-zip temp/ci-nojre/windows_noJRE.zip
+          python scripts/check_egps_launchers.py --egps-zip temp/ci-nojre/windows_noJRE.zip
+          unzip -q temp/ci-nojre/windows_noJRE.zip -d temp/ci-nojre
+          python scripts/test_egps_startup.py --egps-home temp/ci-nojre/eGPS_v2_windows_x64 --report-dir logs/ci-native/nojre/startup
+          python -m pip install pillow lxml pypdf
+          archives=(temp/ci-check/yytree_*.tar.gz)
+          YYTREE_EGPS_ARCHIVE=temp/ci-nojre/windows_noJRE.zip Rscript --vanilla scripts/validate_yytree_runtime.R \
+            temp/ci-nojre/eGPS_v2_windows_x64 "${archives[0]}" python pdftoppm logs/ci-native/nojre --allow-system-java
 
       - name: Upload native integration evidence
-        if: always() && github.event_name == 'workflow_dispatch' && inputs[matrix.url_input] != ''
+        if: always() && github.event_name == 'workflow_dispatch' && (inputs[matrix.url_input] != '' || (runner.os == 'Windows' && inputs.egps_windows_nojre_url != ''))
         uses: actions/upload-artifact@v4
         with:
           name: yytree-native-${{ matrix.os }}-${{ github.sha }}

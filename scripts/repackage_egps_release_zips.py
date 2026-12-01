@@ -22,6 +22,13 @@ from pathlib import Path
 import shutil
 import stat
 import zipfile
+import json
+import plistlib
+import subprocess
+import tempfile
+
+from check_egps_launchers import check_launchers, require_arm64
+from check_license_compliance import check_egps_zip
 
 
 DEFAULT_ZIPS = (
@@ -93,6 +100,7 @@ def repackage_zip(
     license_dir: Path,
     pathway_jar: bytes,
     shell_jar: bytes,
+    macos_launcher: bytes | None = None,
 ) -> tuple[str, dict[str, int]]:
     if not zip_path.is_file():
         raise FileNotFoundError(f"Missing release ZIP: {zip_path}")
@@ -117,6 +125,25 @@ def repackage_zip(
             infos = zin.infolist()
             names = [info.filename for info in infos]
             top, mac_resources = detect_layout(names)
+            template_dir = Path(__file__).resolve().parents[1] / "packaging/egps-launchers"
+            launch_targets = {}
+            if mac_resources:
+                if macos_launcher is None:
+                    raise ValueError("--macos-launcher is required for macOS ZIPs")
+                require_arm64(macos_launcher)
+                app = f"{top}/eGPS_v2_macOS.app/Contents"
+                plist = plistlib.loads(zin.read(f"{app}/Info.plist"))
+                executable = plist["CFBundleExecutable"]
+                if Path(executable).name != executable:
+                    raise ValueError("Invalid CFBundleExecutable")
+                launch_targets = {
+                    f"{top}/launch.sh": (template_dir / "macos/launch.sh").read_bytes(),
+                    f"{mac_resources}/script": (template_dir / "macos/script").read_bytes(),
+                    f"{app}/MacOS/{executable}": macos_launcher,
+                }
+            elif "windows" in top:
+                launch_targets = {f"{top}/{name}": (template_dir / "windows" / name).read_bytes()
+                                  for name in ("start.bat", "start_noJRE.bat")}
             license_targets = desired_license_targets(top, mac_resources)
             dir_targets = [f"{top}/license/"]
             if mac_resources is not None:
@@ -126,7 +153,7 @@ def repackage_zip(
                 seen: set[str] = set()
                 for info in infos:
                     name = info.filename
-                    if name in license_targets:
+                    if name in license_targets or name in launch_targets:
                         continue
                     if not info.is_dir() and "/dependency-egps/" in f"/{name}":
                         jar_name = name.rsplit("/", 1)[-1]
@@ -155,6 +182,20 @@ def repackage_zip(
                     seen.add(target_name)
                     stats["written_licenses"] += 1
 
+                for target_name, payload in launch_targets.items():
+                    info = make_unix_info(target_name, now=now)
+                    if mac_resources:
+                        info.external_attr = (stat.S_IFREG | 0o755) << 16
+                    zout.writestr(info, payload)
+
+        check_egps_zip(Path(__file__).resolve().parents[1], tmp_path)
+        # Preserve the edition name for the no-JRE check.
+        validation_path = tmp_path.with_name(zip_path.name + ".validated.zip")
+        os.replace(tmp_path, validation_path)
+        try:
+            check_launchers(validation_path)
+        finally:
+            os.replace(validation_path, tmp_path)
         os.replace(tmp_path, zip_path)
     finally:
         if tmp_path.exists():
@@ -170,7 +211,7 @@ def main() -> None:
     parser.add_argument(
         "--asserts-dir",
         type=Path,
-        default=Path(r"C:\Users\yudal\Documents\project\eGPS2\asserts"),
+        default=root.parents[2] / "asserts",
     )
     parser.add_argument("--backup-dir", type=Path, default=None)
     parser.add_argument("--zips", nargs="*", default=list(DEFAULT_ZIPS))
@@ -190,6 +231,8 @@ def main() -> None:
         default=root / "temp/blk06-release/egps-shell-0.0.1.jar",
     )
     parser.add_argument("--sha256-out", type=Path, default=None)
+    parser.add_argument("--macos-launcher", type=Path)
+    parser.add_argument("--platform-source-commit", default=None)
     args = parser.parse_args()
 
     backup_dir = args.backup_dir or (args.asserts_dir / "backup_pre_blk06")
@@ -200,11 +243,40 @@ def main() -> None:
         f"{hashlib.sha256(shell_bytes).hexdigest()}  {args.shell_jar}",
     ]
 
-    for zip_name in args.zips:
-        zip_path = args.asserts_dir / zip_name
-        sha256, stats = repackage_zip(zip_path, backup_dir, args.license_dir, pathway_bytes, shell_bytes)
-        sha_lines.append(f"{sha256}  {zip_path}")
-        print(f"Repackaged {zip_path.name}: sha256={sha256} stats={stats}")
+    if not args.zips or len(set(args.zips)) != len(args.zips):
+        parser.error("Select at least one unique ZIP name")
+    if any(Path(name).name != name for name in args.zips):
+        parser.error("ZIP names must be basenames")
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    run_dir = Path(tempfile.mkdtemp(prefix="release-", dir=backup_dir))
+    originals = run_dir / "originals"
+    candidates = run_dir / "candidates"
+    originals.mkdir()
+    candidates.mkdir()
+    launcher = args.macos_launcher.read_bytes() if args.macos_launcher else None
+    for name in args.zips:
+        shutil.copy2(args.asserts_dir / name, originals / name)
+        shutil.copy2(originals / name, candidates / name)
+    for name in args.zips:
+        sha256, stats = repackage_zip(candidates / name, run_dir / "inputs", args.license_dir,
+                                     pathway_bytes, shell_bytes, launcher)
+        sha_lines.append(f"{sha256}  {args.asserts_dir / name}")
+        print(f"Validated {name}: sha256={sha256} stats={stats}")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True).strip())
+    input_hashes = {name: hashlib.sha256((originals / name).read_bytes()).hexdigest() for name in args.zips}
+    replaced = []
+    try:
+        for name in args.zips:
+            os.replace(candidates / name, args.asserts_dir / name)
+            replaced.append(name)
+    except OSError:
+        for name in reversed(replaced):
+            shutil.copy2(originals / name, args.asserts_dir / name)
+        raise
+    (run_dir / "manifest.json").write_text(json.dumps({"commit": commit, "working_tree_dirty": dirty,
+        "platform_source_commit": args.platform_source_commit, "input_sha256": input_hashes,
+        "sha256": sha_lines}, indent=2), encoding="utf-8")
 
     if args.sha256_out is not None:
         args.sha256_out.parent.mkdir(parents=True, exist_ok=True)
