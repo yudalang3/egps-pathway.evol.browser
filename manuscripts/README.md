@@ -1,4 +1,4 @@
-# Modern Tree View 与 yytree：MBE Methods 写作工作区
+# Modern Tree View（包括MTV-yytree和MTV-GUI）：MBE Methods 写作工作区
 
 更新日期：2026-11-27。目标期刊：*Molecular Biology and Evolution*（MBE）；目标栏目：**Methods**。
 
@@ -31,6 +31,7 @@
 | Modern Tree View（MTV） | 树可视化模块及相关实现；英文名称统一为 Modern Tree View |
 | MTV-GUI | 位于 eGPS2 桌面工作台中的 MTV 界面（`MTV-GUI within eGPS2`）；作者早期笔记中的 `MTV-standalone GUI` 暂对应此名称，正式英文稿避免使用 `standalone` 以免误解为脱离工作台 |
 | yytree | R 包及其由 `processx` 管理的独立 Java 25 渲染进程中的预览、自由图元编辑、代码生成与矢量导出能力 |
+| MTV-yytree | yytree的官方名称 |
 | VOICE / JSONC | MTV-GUI 的声明式文本导入参数（47 项规范 key 及兼容别名）与 `Advanced parameters` JSONC 配置快照机制 |
 | Creative mode | MTV-GUI 在矩形 phylogram 下的交互式树构建与编辑模式（含剪贴板背景图描摹重建）；不是 Builder 软件设计模式 |
 | arch layout | 拱形布局；将累计显示枝长与叶序映射到“左直边—顶半圆—右直边”组成的开放轮廓，不等同于普通圆形布局 |
@@ -39,6 +40,18 @@
 | 代码回传 | `yytree` 自由图元编辑器按绘制顺序生成 R 片段，由用户复制并手工替换原 `free_*` 片段；不是自动回写 |
 
 “桌面使用”表示可在 R 之外启动使用；现有模块启动脚本仍启动 eGPS2 工作台。`yytree` 预览不启动工作台，但仍需要安装兼容版本的 eGPS2 与 Java 25+。两者在布局集合、注释能力、交互机制与导出后端上均不完全相同，也不共用同一份可交换的完整工程文件，而是通过标准 Newick 树文件实现上下游互补衔接。参见 [启动机制说明](../standalone_launch_plan.md)、[yytree 文档](../rPackage/README.md) 与 [MTV 参数对照](../docs/current/modern_tree_view_parameters_zh.md)。
+
+```mermaid
+flowchart TD
+    MTV["Modern Tree View（MTV）"]
+    MTV --> GUI["MTV-GUI · eGPS2 桌面工作台"]
+    MTV --> YYTREE["MTV-yytree · R 包与 Java 25 渲染进程"]
+    GUI --> EDIT["交互探索、树编辑与拱形布局"]
+    EDIT -->|Newick 树文件| ANNOTATE["多轨注释与自由图元编辑"]
+    YYTREE --> ANNOTATE
+    ANNOTATE --> SCRIPT["复制生成的 R 代码，保留交互调整"]
+    ANNOTATE --> EXPORT["导出 PDF、SVG 或 PPTX"]
+```
 
 ## 证据与维护规则
 

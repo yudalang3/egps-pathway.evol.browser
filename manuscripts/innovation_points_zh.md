@@ -1,4 +1,4 @@
-# MTV–yytree 的创新点与证据边界
+# MTV 的创新点与证据边界
 
 更新日期：2026-11-27。用途：MBE Methods 论文的贡献梳理、源码核实与后续实验依据。
 
@@ -28,6 +28,12 @@
 > Modern Tree View (MTV-GUI within eGPS2) and yytree connect interactive phylogenetic exploration with scripted, reproducible figure composition. In yytree, users specify trees, layouts, and aligned multi-track annotations as plain R objects, refine free-form graphical layers via direct manipulation with node snapping in a dedicated Swing preview, and convert those edits into executable R expressions for reproducible plotting scripts. We also introduce an arch layout that maps cumulative branch lengths and leaf order onto an open half-stadium contour comprising two straight vertical flanks and a top semicircle.
 
 此处 `introduce` 表示本论文提出并系统说明该布局，不作“世界首次”的优先权判断。`reproducible plotting scripts` 指已复制并保留生成代码的脚本，不能扩展为完整 GUI 会话均可自动重建。正式英文稿中避免使用 `MTV-standalone GUI`，统一表述为 `MTV-GUI (within eGPS2)`。
+
+
+
+主线候选标题：*Modern Tree View and yytree: aggregating the united tree layout engine and integrating scripting and direct manipulation for phylogenetic visualization*。最终标题应在评价结果明确后调整。
+
+
 
 ## 3. 六点想法的深化
 
@@ -122,7 +128,7 @@ Alpha/Beta 螺旋可作为布局方法的补充说明：分别以阿基米德螺
 
 **边界：** Swing 的成熟度本身不是新方法。启动延迟、响应性、内存占用与故障恢复收益需要基准测量；当前 `yytree` 强依赖外部预先安装兼容版 eGPS2 与 Java 25+，且目前仅在 Windows 上完成了全套图形与导出验收，**跨平台（Linux/macOS）独立安装、字体映射与低门槛分发是投稿前必须解决的阻塞项**（见 [audit_checklist_zh.md](audit_checklist_zh.md)）。
 
-## 4. MTV-GUI 与 `yytree` 能力不对称与互补对照
+## 4. `MTV-GUI` 与 `MTV-yytree` 能力不对称与互相补充
 
 为避免审稿人将两者误解为功能重复或完全割裂的两套软件，正文应清晰呈现二者的能力分工与 Newick 衔接关系：
 
@@ -175,6 +181,4 @@ eGPS 1.0 已发表（2019，NSR）[L8]，2025 年《遗传》综述也介绍了 
 
 ## 8. 当前可写与待证的结论
 
-可以写清楚“MTV-GUI 与 `yytree` 分别提供了什么、如何通过 Newick 互补衔接、哪些自由图元操作可经吸附与代码生成进入 R 脚本、拱形布局怎样编码枝长与叶序、以及当前哪些代码缺陷与平台边界有待补齐”。暂不把“更快、更准确、更容易、更可读、更省空间”写成已得结果。研究设计见 [验证计划](methods_evidence_plan_zh.md)，投稿前代码与版本排查见 [核查清单](audit_checklist_zh.md)。
-
-主线候选标题：*Modern Tree View and yytree: integrating scripting and direct manipulation for phylogenetic visualization*。最终标题应在评价结果明确后调整。
+可以写清楚“MTV-GUI 与 `MTV-yytree` 分别提供了什么、如何通过 Newick 互补衔接、哪些自由图元操作可经吸附与代码生成进入 R 脚本、拱形布局怎样编码枝长与叶序、以及当前哪些代码缺陷与平台边界有待补齐”。暂不把“更快、更准确、更容易、更可读、更省空间”写成已得结果。研究设计见 [验证计划](methods_evidence_plan_zh.md)，投稿前代码与版本排查见 [核查清单](audit_checklist_zh.md)。
