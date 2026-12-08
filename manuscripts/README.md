@@ -22,7 +22,7 @@
 |---|---|
 | [innovation_points_zh.md](innovation_points_zh.md) | 六点原始想法、深化后的贡献候选、双模块互补矩阵、代码证据、文献对照、英文表述与边界 |
 | [methods_evidence_plan_zh.md](methods_evidence_plan_zh.md) | 每项主张（含 C3）需要的验证、拱形精确公式与几何性质、比较任务、候选生物案例、论文图与写作顺序 |
-| [audit_checklist_zh.md](audit_checklist_zh.md) | 投稿前代码阻塞清单、eGPS 2.x 版本增量审计表、竞品能力对照矩阵模板与复现归档检查表 |
+| [audit_checklist_zh.md](audit_checklist_zh.md) | 投稿前代码阻塞清单、eGPS 2.0 平台基线与能力定位表、竞品能力对照矩阵与复现归档检查表 |
 
 ## 术语约定
 
@@ -32,7 +32,7 @@
 | MTV-GUI | 位于 eGPS2 桌面工作台中的 MTV 界面（`MTV-GUI within eGPS2`）；作者早期笔记中的 `MTV-standalone GUI` 暂对应此名称，正式英文稿避免使用 `standalone` 以免误解为脱离工作台 |
 | yytree | R 包及其由 `processx` 管理的独立 Java 25 渲染进程中的预览、自由图元编辑、代码生成与矢量导出能力 |
 | MTV-yytree | yytree的官方名称 |
-| VOICE / JSONC | MTV-GUI 的声明式文本导入参数（47 项规范 key 及兼容别名）与 `Advanced parameters` JSONC 配置快照机制 |
+| VOICE / JSONC | MTV-GUI 的声明式文本导入参数（57 项规范 key，含 51 项显示/交互参数与 6 项导入期参数及兼容别名）与 `Advanced parameters` JSONC 配置快照机制 |
 | Creative mode | MTV-GUI 在矩形 phylogram 下的交互式树构建与编辑模式（含剪贴板背景图描摹重建）；不是 Builder 软件设计模式 |
 | arch layout | 拱形布局；将累计显示枝长与叶序映射到“左直边—顶半圆—右直边”组成的开放轮廓，不等同于普通圆形布局 |
 | free_* | `yytree` 的九类自由图元及相应 R 图层函数 |

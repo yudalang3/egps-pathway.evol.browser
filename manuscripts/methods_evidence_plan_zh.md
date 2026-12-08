@@ -97,7 +97,7 @@ $$
 
 ### 4.1 比较对象与公平条件
 
-候选比较对象扩展为：`ggtree` + `ggtreeExtra`（R 脚本多轨注释标准基线）、`FigTree`（桌面交互基线）、`TreeViewer`（GUI + 模块化脚本）、`iTOL`、`Evolview v3` / `tvBOT`（Web 多轨注释与交互）、`Heat-tree`（多语言交互编辑）以及 `ETE 4` / `TreeProfiler`（Python 生态与大规模元数据探索）。版本与能力矩阵模板见 [audit_checklist_zh.md](audit_checklist_zh.md)；`Phylo-Movies` 聚焦滑窗拓扑动画，不作为静态图稿制作等价基线。
+候选比较对象扩展为：`ggtree` + `ggtreeExtra`（R 脚本多轨注释标准基线）、`FigTree`（桌面交互基线）、`TreeViewer`（GUI + 模块化脚本）、`iTOL`、`Evolview v3` / `tvBOT`（Web 多轨注释与交互）、`Heat-tree`（多语言交互编辑）以及 `ETE 4` / `TreeProfiler`（Python 生态与大规模元数据探索）。实测版本与能力对照矩阵见 [audit_checklist_zh.md](audit_checklist_zh.md)；`Phylo-Movies` 聚焦滑窗拓扑动画，不作为静态图稿制作等价基线。
 
 记录各工具版本/提交、访问日期、操作系统、R/Java/Python 版本、字体、画布设置、安装依赖与在线服务限制。不具备某项能力的工具标记为“不适用”，不赋无穷耗时或强行对照。脚本行数不单独作为易用性指标；承认 `ggtree` 现有交互能力 [L11]，细化比较交互对象与代码回传范围。
 
@@ -143,6 +143,6 @@ $$
 | Figure 3 | 生物学案例的完整输入（树 + 多维注释）与最终可编辑矢量注释树图（展示多轨、MRCA 与自由图元回传） | 候选方案已列（4.3 节），待锁定数据 |
 | Figure 4 | 自由图元三层重放一致性、固定任务（T1–T4）对照表现、`ViewCache` 响应性及使用/平台边界 | 待实验，禁止用预期数值作图 |
 
-九类图元全集、边界/失败用例（如空列表、多行文本、零枝长）、三平台安装与导出回归、全量性能基准与 eGPS 2.x 版本增量审计表可放入补充材料；改变核心结论的结果保留在主文。图号和数量为当前组织建议，非期刊配额。
+九类图元全集、边界/失败用例（如空列表、多行文本、零枝长）、三平台安装与导出回归、全量性能基准与 eGPS 2.0 平台基线能力定位表可放入补充材料；改变核心结论的结果保留在主文。图号和数量为当前组织建议，非期刊配额。
 
 `BLK-01`、`BLK-03`、`BLK-04`、`BLK-05` 通过相应回归验收。`BLK-02`、`BLK-04` 和 `BLK-05` 已在 Windows 和 WSL2 复验，ARM64 macOS 原生验收仍待完成。`BLK-06` 已按“单仓 Apache-2.0 + 整合 eGPS2 发行包 GNU AGPLv3”完成本地闭环：`yytree` 分发产物已附 `Apache-2.0.txt` 与 `NOTICE`，`egps-shell` UI（`about.html`、`eGPS_licenseTerms.txt`）已移除旧闭源条款并声明 AGPLv3/Apache-2.0 及公开源码仓库，已移除冲突的 `activation-1.1.jar`/`javax.mail-1.6.2.jar`，4 份平台安装 ZIP 已重打包并通过 [check_license_compliance.py](../scripts/check_license_compliance.py) 及新版 Windows 安装包全量运行验收（`ModernTreeExamplesTest`、`R CMD check` `Status: OK`、`validate_yytree_runtime.R`）。远端推送、Release 上传与 ARM64 macOS CI 复验暂缓，跨平台工作流将运行证据上传为按平台和提交命名的 `yytree-native-*` 产物。下一阶段优先锁定 4.3 节生物学案例，再开展跨工具任务比较与布局评价。[核查清单](audit_checklist_zh.md)

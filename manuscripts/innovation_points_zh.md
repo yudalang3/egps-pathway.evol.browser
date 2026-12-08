@@ -110,7 +110,7 @@ Alpha/Beta 螺旋可作为布局方法的补充说明：分别以阿基米德螺
 **来源：从原始第 1、2、6 点进一步发现。优先级：方法设计原则与 C1 的验证基础。**
 
 - 在 `yytree` 侧，树、画布和图层是普通 R 值（`schema_version`/`tree`/`canvas`/`layers`），不持有 Java 对象引用。自由图元使用 `relative`、`percent` 或 `pixel` 三种逻辑画布坐标。预览缩放和平移不改变 R 定义、逻辑画布尺寸或重新计算树布局。这使绘图定义可脱离当前窗口保存，并避免把屏幕倍率写进图形定义。
-- 在 MTV-GUI 侧，桌面端通过 47 项规范 VOICE 导入参数（含兼容旧别名与节点样式 TSV）及 `Advanced parameters` JSONC 编辑器（[MTV 参数对照](../docs/current/modern_tree_view_parameters_zh.md)、[TreeSettingsDialog.java](../src/module/evolview/moderntreeviewer/para/TreeSettingsDialog.java)）实现参数级复用与用户默认配置持久化。
+- 在 MTV-GUI 侧，桌面端通过 57 项规范 VOICE 导入参数（51 项同步映射 JSONC 的显示/交互参数 + 6 项仅导入期参数，含兼容旧别名与节点样式 TSV）及 `Advanced parameters` JSONC 编辑器（[MTV 参数对照](../docs/current/modern_tree_view_parameters_zh.md)、[TreeSettingsDialog.java](../src/module/evolview/moderntreeviewer/para/TreeSettingsDialog.java)）实现参数级复用与用户默认配置持久化。
 
 **已核实实现：** [tree.R](../rPackage/R/tree.R) 的数据结构；[test-specification.R](../rPackage/tests/testthat/test-specification.R) 已有 `serialize`/`unserialize` 相等检查；[yytree README](../rPackage/README.md) 说明坐标与浏览状态；[TreeSettingsDialog.java](../src/module/evolview/moderntreeviewer/para/TreeSettingsDialog.java) 管理 MTV-GUI 参数校验与保存。
 
@@ -140,7 +140,7 @@ Alpha/Beta 螺旋可作为布局方法的补充说明：分别以阿基米德螺
 | 树结构与枝长编辑 | 支持（Creative mode：增删节点、`GroupDragSession` 拖拽、背景图描摹、折叠、拆子树新标签） | 不支持直接改树拓扑/枝长（由 R 脚本上游处理，如 `ape` 提子树） | 上游 MTV-GUI 修树/描摹导出 Newick → 下游 `yytree` 读入出图 |
 | 多轨数据注释与图例 | 仅支持 clade 标注（sideward / in-situ / node-to-leaf）与名称高亮；无数据框驱动多轨热图与图例 | 支持多列分类轨道、共享色阶数值热图、间距控制、四角自动换列图例与 MRCA 注释 | 互补关系：MTV-GUI 偏单树探索，`yytree` 偏多维数据整合 |
 | 自由图元编辑与代码回传 | 不支持 | 支持九类 `free_*` 直接编辑、`Snap To Point` 吸附、100 步撤销与 R 代码生成 | C1 核心机制位于 `yytree` |
-| 参数化与状态保存 | 47 项 VOICE 参数 + JSONC `Advanced parameters` 默认配置；Creative mode 无撤销 | 普通 R 值（可 `saveRDS`）+ 显式 R 脚本 + 手工复制 `free_*` 代码段 | 均属声明式复用，但格式不互通 |
+| 参数化与状态保存 | 57 项规范 VOICE 参数（其中 51 项同步映射 JSONC `Advanced parameters` 默认配置）；Creative mode 无撤销 | 普通 R 值（可 `saveRDS`）+ 显式 R 脚本 + 手工复制 `free_*` 代码段 | 均属声明式复用，但格式不互通 |
 | 导出格式与后端 | 7 种：NWK / PDF / PPTX / JPG / PNG / SVG / EPS（走 eGPS 宿主导出器） | 3 种矢量：PDF（Unicode 嵌入）/ SVG（Batik 1.20）/ PPTX（原生文本框+矢量热图） | 导出后端并不相同，正文不可混称共享全部导出器 |
 
 ## 5. 另外两项可支撑论文的能力
@@ -152,7 +152,7 @@ Alpha/Beta 螺旋可作为布局方法的补充说明：分别以阿基米德螺
 
 ## 6. 已发表能力与本次新增贡献的区分
 
-eGPS 1.0 已发表（2019，NSR）[L8]，2025 年《遗传》综述也介绍了 eGPS 平台架构与部分树查看能力 [L9]，因此 MTV 不能整体视为从未发表的新软件。按作者确认，逐项版本增量审计聚焦于 **eGPS 2.x 既有发布基线（含公开 eGPS 2.1 发布包与《遗传》2025 综述）vs 本稿新增或实质升级能力**（eGPS 1.0 仅作前代平台背景参照），完整审计表模板见 [audit_checklist_zh.md](audit_checklist_zh.md)。
+eGPS 1.0（2019，NSR）[L8] 与介绍 eGPS 2.0 平台生态的 2025 年《遗传》综述 [L9] 在正文中作为底层平台背景正常引用；本工作开发的 Modern Tree View（含基于 eGPS 2.0 的插件模块 MTV-GUI 与独立 R 包 `MTV-yytree`）与 eGPS 2.0 平台基础的能力定位边界见 [audit_checklist_zh.md](audit_checklist_zh.md) 第 2 节。
 
 同时须核对软件与内置示例数据的许可边界：`yytree` 与主工程为 Apache License 2.0（[DESCRIPTION](../rPackage/DESCRIPTION)），而 MTV 内置的 `ape::bird.orders` 与 `ape::hivtree.newick` 遵循上游 GPL-2 许可（[SOURCES.txt](../src/module/evolview/moderntreeviewer/examples/SOURCES.txt)），投稿归档需保持清晰隔离与署名。
 
@@ -166,7 +166,7 @@ eGPS 1.0 已发表（2019，NSR）[L8]，2025 年《遗传》综述也介绍了 
 | L2 | [TreeViewer，2024，Ecology and Evolution](https://onlinelibrary.wiley.com/doi/10.1002/ece3.10873) | GUI、模块化脚本及可复用绘图流程先例 |
 | L3 | [Two Methods for Mapping and Visualizing Associated Data on Phylogeny Using Ggtree，2018，MBE](https://doi.org/10.1093/molbev/msy194) | 树数据映射和并列注释面板的方法基础；写正文前复核全文 |
 | L4 | [spiralize，2022，Bioinformatics](https://academic.oup.com/bioinformatics/article/38/5/1434/6443069) | 已有螺旋系统树示例；2021 在线、2022 卷期 |
-| L5 | [Heat-tree，2026，PhytoFrontiers](https://apsjournals.apsnet.org/doi/abs/10.1094/PHYTOFR-05-26-0055-SC)（预印本 arXiv:2605.01109） | 多语言（JS/R/Python）接口与交互编辑的直接对照；细粒度比较待获取可读全文 |
+| L5 | [Heat-tree，2026，PhytoFrontiers](https://apsjournals.apsnet.org/doi/abs/10.1094/PHYTOFR-05-26-0055-SC)（预印本 arXiv:2605.01109） | 多语言（JS/R/Python）接口与交互编辑的直接对照（已核实 `@grunwaldlab/heat-tree 0.3.1` 官方源码与文档，详见核查清单第 3 节） |
 | L6 | [TreeProfiler，2026，MBE](https://academic.oup.com/mbe/article/43/2/msag028/8450827) | 基于 ETE 4 的大规模树元数据汇总与交互探索；任务相符时纳入对照 |
 | L7 | [Phylo-Movies，2026，MBE](https://academic.oup.com/mbe/article/43/8/msag194/8759530) | Methods 的树可视化先例；重点为滑窗树拓扑动画，不作为静态图形编辑基线 |
 | L8 | [eGPS 1.0，2019，NSR](https://doi.org/10.1093/nsr/nwz079) | 前代平台背景引用 |
