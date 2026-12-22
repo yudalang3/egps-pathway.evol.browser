@@ -219,7 +219,7 @@ public class TreeListener extends MouseAdapter implements KeyListener {
 		// Need to complete
 		if (optRet.isPresent()) {
 			phylogeneticTreePanel.setToolTipText(treeLayoutProperties.isCreativeMode()
-					? "Creative mode is on. Ctrl-click to toggle selection; Ctrl-drag to add nodes. Drag selected nodes horizontally together; the root stays fixed. Right-click to edit nodes."
+					? "Creative mode is on. Ctrl-click to toggle selection; Ctrl-drag to add nodes. Drag selected nodes horizontally together; the root stays fixed. Right-click a non-root node and choose Set branch length… to enter a number."
 					: gestureActionHint);
 		} else {
 			component.setCursor(Cursor.getDefaultCursor());
@@ -690,6 +690,7 @@ public class TreeListener extends MouseAdapter implements KeyListener {
 			newParent.addChild(newCreativeLeaf(half));
 			phylogeneticTreePanel.completeTreeStructureChange();
 		});
+		creativeItem(popup, "Set branch length…", target, hasParent, phylogeneticTreePanel::editIncomingLength);
 		creativeItem(popup, "Rename", target, true, node -> {
 			Optional<String> name = SwingDialog.showInputDialog(phylogeneticTreePanel,
 					node.getName() == null ? "" : node.getName());
@@ -734,6 +735,7 @@ public class TreeListener extends MouseAdapter implements KeyListener {
 			case "Add child" -> "Add a child. A leaf becomes an internal node with two new leaves.";
 			case "Add sibling" -> "Add a sibling under this node's parent. The root has no sibling.";
 			case "Add sibling and merge" -> "Insert a parent and new sibling, splitting this node's incoming branch without changing existing leaf distances.";
+			case "Set branch length…" -> "Set only the incoming branch length, including in Newick exports.";
 			case "Rename" -> "Edit this node's stored name and exported label.";
 			case "Swap with sibling" -> "Swap this node with an adjacent sibling without changing branch lengths.";
 			case "Delete clade" -> "Confirm removal of this subtree. Contract non-root unary parents and preserve surviving leaf distances.";

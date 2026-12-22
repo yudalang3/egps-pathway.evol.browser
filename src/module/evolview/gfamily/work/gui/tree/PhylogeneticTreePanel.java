@@ -692,6 +692,47 @@ public class PhylogeneticTreePanel extends JPanel implements TreeLayoutHost {
 		return false;
 	}
 
+	/** Edit only the incoming edge, never the child edges adjusted by group dragging. */
+	public void editIncomingLength(GraphicsNode target) {
+		if (!canEditIncomingLength(target)) return;
+		String value = Double.toString(target.getRealBranchLength());
+		String error = null;
+		while (canEditIncomingLength(target)) {
+			value = requestBranchLength(value, error);
+			if (value == null || !canEditIncomingLength(target)) return;
+			double old = target.getRealBranchLength();
+			double displayed = target.getDisplayedBranchLength();
+			try {
+				java.math.BigDecimal decimal = new java.math.BigDecimal(value.trim());
+				double length = decimal.doubleValue();
+				if (decimal.signum() < 0 || !Double.isFinite(length) || (length == 0 && decimal.signum() != 0))
+					throw new NumberFormatException();
+				if (length == old) return;
+				target.setRealBranchLength(length);
+				BranchLengthDomain.maximum(rootNode, false);
+			} catch (IllegalArgumentException invalid) {
+				target.setRealBranchLength(old);
+				target.setDisplayedBranchLength(displayed);
+				error = "Enter a finite, nonnegative decimal within the tree's numeric range.";
+				continue;
+			}
+			recalculatePreservingZoom();
+			return;
+		}
+	}
+
+	private boolean canEditIncomingLength(GraphicsNode node) {
+		return layoutProp.isCreativeMode() && node != null && node != rootNode
+				&& node.getParentCount() == 1 && canEditTreeNode(node);
+	}
+
+	protected String requestBranchLength(String value, String error) {
+		String message = "Incoming branch length (use a decimal point):";
+		return (String) JOptionPane.showInputDialog(this, error == null ? message : error + "\n" + message,
+				"Set branch length", error == null ? JOptionPane.QUESTION_MESSAGE : JOptionPane.WARNING_MESSAGE,
+				null, null, value);
+	}
+
 	public boolean canEditTreeNode(GraphicsNode node) {
 		return containsTreeNode(node) && isTreeLayoutReady();
 	}

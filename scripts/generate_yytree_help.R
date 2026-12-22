@@ -31,6 +31,7 @@ mrca_arg <- r"(One leaf-name string, default \code{NULL}. To select a single nod
 node_size_arg <- r"(Finite nonnegative node radius in logical pixels, not diameter. Default \code{NULL} leaves the existing radius unchanged; initially nodes have radius 0 (no visible node symbol). A supplied \code{df$size} overrides this value for its row.)"
 node_fill_arg <- paste(r"(Color for both the node symbol and its incoming branch. Default \code{NULL} retains the existing color (initially black). \code{NA} makes them transparent. A supplied \code{df$fill} overrides this value for its row.)", color_rule)
 selector_rule <- r"(Annotation rows are matched by leaf names, never by row position. Unknown names and duplicate selector rows are rejected when adding the layer.)"
+anchor_arg <- r"(Optional tip name or pair of distinct tip names identifying their most recent common ancestor, e.g. \code{c("A","B")}. At each layout the selected node replaces the corresponding endpoint coordinates. Other coordinates remain in the specified mode. The default \code{NULL} keeps a fixed canvas endpoint. With Snap To Point and Follow snapped nodes enabled, the editor records these names. Drag an endpoint away or use Detach to release it.)"
 
 document("yytree", "Create a plot specification from one tree without starting Java or opening a window.",
   c(tree = r"(Required. One \code{hclust} or \code{ape::phylo} object, one Newick string, or one Newick file path. A character value naming an existing file is read as UTF-8; otherwise it is parsed as Newick. Supply exactly one tree.)",
@@ -118,7 +119,7 @@ document("leaf_labels", "Show or hide leaf labels and set their alignment and fo
 
 \strong{Alignment relative to the longest label:} Suppose the longest label is 100 logical pixels wide and a shorter label is 40 pixels wide. Every label region is 100 pixels wide. With \code{align="left"}, the shorter label starts at the region's left edge. With \code{align="center"}, it starts 30 pixels farther right. With \code{align="right"}, it starts 60 pixels farther right, and its right edge lines up with the longest label's right edge relative to their respective regions. The longest label itself has no unused horizontal space, so these three choices do not move it.
 
-\strong{Alignment and gap are different:} On a right-facing rectangular or slanted tree with no node symbols, \code{gap_length=6} and \code{align="left"} place text 6 pixels after its tip. In the 100/40 example, \code{align="right"} puts the shorter text 66 pixels after its tip: 6 pixels of gap plus 60 pixels of unused label-region width. The extra 60 pixels come from alignment, not a larger gap. To bring the beginning of right-facing labels close to tips, use \code{align="left"} and adjust \code{gap_length}. Changing the font changes measured widths, so the extra alignment space may change too. On the left side of an arch, the region lies to the left of its tip; right-aligned text is therefore the nearer text edge. At the arch top, the region is placed above the tip. Label backgrounds follow the actual text box, not the whole equal-width region.
+\strong{Alignment and gap are different:} On a right-facing rectangular or slanted tree with no node symbols, \code{gap_length=6} and \code{align="left"} place text 6 pixels after its tip. In the 100/40 example, \code{align="right"} puts the shorter text 66 pixels after its tip: 6 pixels of gap plus 60 pixels of unused label-region width. The extra 60 pixels come from alignment, not a larger gap. To bring the beginning of right-facing labels close to tips, use \code{align="left"} and adjust \code{gap_length}. Changing the font changes measured widths, so the extra alignment space may change too. On the left side of an arch, the region lies to the left of its tip; right-aligned text is therefore the nearer text edge. At the arch top, the label region rotates along the outward normal by default. The two straight sides keep their horizontal direction. Text remains upright, alignment follows the reading direction, and the gap is measured along the outward normal. Label backgrounds follow the actual text box, not the whole equal-width region.
 
 \strong{Circular exception:} In layouts 3 and 4, labels run along the tip's radial direction and flip on the left half to remain upright. They use their own text width rather than equal-width horizontal regions, so \code{align} has no effect. \code{gap_length} still controls radial clearance beyond the node-symbol edge. Layout 3 follows real tips; layout 4 follows extended tips.
 
@@ -271,7 +272,8 @@ for (name in c("free_line", "free_arrow")) {
       mode = mode_arg, stroke_args,
       if (name == "free_arrow") c(head_style = "One of open (default, outlined V) or filled (solid triangle). Dashes apply only to the shaft.",
         head_length = "NULL (automatic) or one finite positive arrowhead length in logical pixels. Automatic length is max(9, 4 * line_thickness).",
-        head_width = "NULL (automatic) or one finite positive total arrowhead width in logical pixels. Automatic width is max(7, 2.5 * line_thickness).")),
+        head_width = "NULL (automatic) or one finite positive total arrowhead width in logical pixels. Automatic width is max(7, 2.5 * line_thickness)."),
+      start_anchor = anchor_arg, end_anchor = anchor_arg),
     paste(if (name == "free_arrow") "The arrowhead is at (x2, y2); reversing the end points reverses the arrow. Head dimensions are independent of mode, and shrink together when the segment is too short. A zero-length arrow is not drawn."
       else "The line has no fill or arrowhead; its end points determine its direction and length.", coordinate_rule),
     paste0('p <- yytree("(A:1,B:2);") +\n  ', name, '(.65, .9, .8, .9, line_color = "red", line_thickness = 2)'))
@@ -285,7 +287,7 @@ document("free_polygon", "Draw a closed polygon through canvas-coordinate vertic
 
 document("free_bezier", "Draw one cubic Bezier curve on the canvas.",
   c(points = "Required finite numeric matrix with exactly four rows and two columns (x, y). Rows are start point, first control point, second control point, and end point, in the selected mode.",
-    mode = mode_arg, stroke_args),
+    mode = mode_arg, stroke_args, start_anchor = anchor_arg, end_anchor = anchor_arg),
   paste("Only the start and end points are necessarily on the curve. The middle two points control tangent direction and curvature. The curve is open and has no fill parameter.", coordinate_rule),
   'control <- rbind(c(.1, .85), c(.3, .65), c(.6, .95), c(.8, .8))\np <- yytree("(A:1,B:2);") + free_bezier(control, line_color = "purple")')
 

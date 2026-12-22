@@ -1,0 +1,2 @@
+User notification recorded on 2026-12-17T14:20:00+08:00:
+Please review the bioRxiv API terms of service at https://api.biorxiv.org/ and general terms at https://www.biorxiv.org/content/about-biorxiv, and always verify the license of any retrieved preprints before reuse.

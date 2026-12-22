@@ -7,7 +7,8 @@ test_that("large and partial protocol messages round trip without truncation", {
   on.exit(process$kill(), add = TRUE)
   payload <- paste(rep("input \u6811 ", 30000), collapse = "")
   result <- yytree:::.runtime_exchange(process, "echo", list(payload))
-  expect_identical(result, paste(rep("Unicode \u6811 \u53f6 ", 30000), collapse = ""))
+  expect_identical(result$echo, payload)
+  expect_identical(result$message, paste(rep("Unicode \u6811 \u53f6 ", 30000), collapse = ""))
   expect_true(process$is_alive())
 })
 

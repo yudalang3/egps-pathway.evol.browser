@@ -12,10 +12,12 @@ Draw free lines and arrows
 }
 \usage{
 free_line(x1, y1, x2, y2, mode = "relative", line_color = "black",
-    line_thickness = 1, line_type = "solid")
+    line_thickness = 1, line_type = "solid", start_anchor = NULL,
+    end_anchor = NULL)
 free_arrow(x1, y1, x2, y2, mode = "relative", line_color = "black",
     line_thickness = 1, line_type = "solid", head_style = "open",
-    head_length = NULL, head_width = NULL)
+    head_length = NULL, head_width = NULL, start_anchor = NULL,
+    end_anchor = NULL)
 }
 \arguments{
 \item{x1}{Required finite numeric start x coordinate, in the selected mode.}
@@ -26,6 +28,8 @@ free_arrow(x1, y1, x2, y2, mode = "relative", line_color = "black",
 \item{line_color}{Stroke color. Default \code{"black"}; \code{NA} disables the stroke. An R color name, \code{#RRGGBB} or \code{#RRGGBBAA}; alpha is supported.}
 \item{line_thickness}{One finite nonnegative stroke width in logical pixels. Default 1; 0 hides the stroke.}
 \item{line_type}{One string: \code{"solid"} (default), \code{"dashed"}, or \code{"dotted"}.}
+\item{start_anchor}{Optional tip name or pair of distinct tip names identifying their most recent common ancestor, e.g. \code{c("A","B")}. At each layout the selected node replaces the corresponding endpoint coordinates. Other coordinates remain in the specified mode. The default \code{NULL} keeps a fixed canvas endpoint. With Snap To Point and Follow snapped nodes enabled, the editor records these names. Drag an endpoint away or use Detach to release it.}
+\item{end_anchor}{Optional tip name or pair of distinct tip names identifying their most recent common ancestor, e.g. \code{c("A","B")}. At each layout the selected node replaces the corresponding endpoint coordinates. Other coordinates remain in the specified mode. The default \code{NULL} keeps a fixed canvas endpoint. With Snap To Point and Follow snapped nodes enabled, the editor records these names. Drag an endpoint away or use Detach to release it.}
 \item{head_style}{\strong{\code{free_arrow} only:} One of open (default, outlined V) or filled (solid triangle). Dashes apply only to the shaft.}
 \item{head_length}{\strong{\code{free_arrow} only:} NULL (automatic) or one finite positive arrowhead length in logical pixels. Automatic length is max(9, 4 * line_thickness).}
 \item{head_width}{\strong{\code{free_arrow} only:} NULL (automatic) or one finite positive total arrowhead width in logical pixels. Automatic width is max(7, 2.5 * line_thickness).}

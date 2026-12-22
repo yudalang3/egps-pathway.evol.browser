@@ -67,6 +67,13 @@ public class TreeContextMenuRegressionTest {
 
     private static class Panel extends PhylogeneticTreePanel {
         boolean confirm, realDialogs, pending;
+        List<String> inputs = new java.util.ArrayList<>();
+        int errors;
+        @Override protected String requestBranchLength(String value, String error) {
+            if (realDialogs) return super.requestBranchLength(value, error);
+            if (error != null) errors++;
+            return inputs.isEmpty() ? null : inputs.removeFirst();
+        }
         int confirmations, countedNodes;
         long countedLeaves;
         Point zoomAnchor;
@@ -327,6 +334,23 @@ public class TreeContextMenuRegressionTest {
     }
 
     private static void creativeActions() {
+        Fixture lengths = new Fixture();
+        lengths.properties.setCreativeMode(true);
+        String set = "Set branch length…";
+        require(!item(creative(lengths, lengths.root), set).isEnabled(), "No incoming root edge");
+        lengths.panel.inputs.addAll(List.of("", "NaN", "Infinity", "-1", "1e999", "1e-999", "2.0x"));
+        item(creative(lengths, lengths.a), set).doClick();
+        require(lengths.panel.errors == 7 && lengths.a.getRealBranchLength() == 2, "Invalid input and cancel leave edge unchanged");
+        lengths.panel.inputs.addAll(List.of(" 0 ", "1.23456789012345e-2"));
+        item(creative(lengths, lengths.a), set).doClick();
+        item(creative(lengths, lengths.p), set).doClick();
+        require(lengths.p.getRealBranchLength() == 0.0123456789012345 && lengths.a.getRealBranchLength() == 0
+                && lengths.b.getRealBranchLength() == 4, "Only target incoming edges change");
+        JMenuItem old = item(creative(lengths, lengths.b), set);
+        lengths.properties.setCreativeMode(false);
+        lengths.panel.inputs.add("7");
+        old.doClick();
+        require(lengths.panel.inputs.size() == 1 && lengths.b.getRealBranchLength() == 4, "Stale menu rejected");
         Fixture f = new Fixture(); f.properties.setCreativeMode(true); f.select(f.q, f.p);
         item(creative(f, f.a), "Add child").doClick();
         require(f.a.getChildCount() == 2 && f.properties.getLeaves().size() == 4, "Add child changes leaf into internal node");
@@ -457,6 +481,17 @@ public class TreeContextMenuRegressionTest {
             withModal(d -> d instanceof CollapseDialog, () -> real.collapseThisNode(fold.p), d -> button(d, "Cancel").doClick());
             require(!fold.p.getCollapse() && fold.properties.getCollapsePropertyMaps().isEmpty(), "Cancelled collapse preserves state");
 
+            Fixture length = new Fixture();
+            length.properties.setCreativeMode(true);
+            length.panel.realDialogs = true;
+            withModal(d -> "Set branch length".equals(d.getTitle()),
+                    () -> item(creative(length, length.a), "Set branch length…").doClick(), d -> {
+                        JTextField input = components(d, JTextField.class).getFirst();
+                        require(input.getText().equals("2.0"), "Prompt displays stored length");
+                        input.setText("20.8");
+                        d.getRootPane().getDefaultButton().doClick();
+                    });
+            require(length.a.getRealBranchLength() == 20.8, "Real numeric dialog commits");
             Fixture rename = new Fixture(); rename.properties.setCreativeMode(true); rename.select(rename.c, rename.a);
             withModal(d -> "String input".equals(d.getTitle()), () -> item(creative(rename, rename.a), "Rename").doClick(), d -> {
                 components(d, JTextField.class).getFirst().setText("Renamed taxon"); button(d, "OK").doClick();

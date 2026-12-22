@@ -1,0 +1,5 @@
+GTEx Portal API License Notification
+Recorded: 2026-12-09T15:12:00+08:00
+User notified to review GTEx Portal terms and API documentation:
+- https://gtexportal.org/home/license
+- https://gtexportal.org/home/documentationPage#gtexApi

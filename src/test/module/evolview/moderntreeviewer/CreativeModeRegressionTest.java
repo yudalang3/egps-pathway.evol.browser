@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
 /** Real task panes and controller notifications, without starting the desktop JFrame. */
 public class CreativeModeRegressionTest {
     private static TreeSettingsPreferences preferences;
-    private static final String ON = "Creative mode is on. Ctrl-click to toggle selection; Ctrl-drag to add nodes. Drag selected nodes horizontally together; the root stays fixed. Right-click to edit nodes.";
+    private static final String ON = "Creative mode is on. Ctrl-click to toggle selection; Ctrl-drag to add nodes. Drag selected nodes horizontally together; the root stays fixed. Right-click a non-root node and choose Set branch length… to enter a number.";
 
     private static class MainFace extends MTreeViewMainFace {
         MainFace() { super(null); }

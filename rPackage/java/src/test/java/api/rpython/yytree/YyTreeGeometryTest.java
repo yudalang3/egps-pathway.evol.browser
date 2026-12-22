@@ -98,23 +98,51 @@ public final class YyTreeGeometryTest {
             scene.getJSONArray("layers").getJSONObject(0).put("code",code);
             scene.getJSONArray("layers").add(JSON.parseObject("{\"type\":\"leaf_labels\",\"show\":true,\"align\":\"left\"}"));
             scene.getJSONObject("tree").getJSONArray("labels").set(1,"Long leaf name");
+            scene.getJSONObject("tree").getJSONArray("labels").set(2,"Longest leaf name WWW");
             int[] left=labelPixels(prepare(scene));
             scene.getJSONArray("layers").getJSONObject(3).put("align","right");
             int[] right=labelPixels(prepare(scene));
             require(!Arrays.equals(left,right),"Curved layout "+code+" ignored label alignment");
-            double[] textX=new double[3];int index=0;
+            var panel=prepare(scene);
+            var metrics=panel.metricsHost.getFontMetrics(panel.labelFont);
+            var leaf=panel.leaves.get(1);
+            double arcLength=Math.PI*panel.archRadius;
+            double width=metrics.stringWidth(leaf.getName());
+            double distance=panel.sizes.getOrDefault(leaf,0.0)+panel.gapLength;
+            panel.labelColors.put(leaf,java.awt.Color.YELLOW);
             for(String align:new String[]{"left","center","right"}) {
-                scene.getJSONArray("layers").getJSONObject(3).put("align",align);
-                var panel=prepare(scene);var metrics=panel.metricsHost.getFontMetrics(panel.labelFont);
-                for(GraphicsNode leaf:panel.leaves) {
-                    var bounds=panel.labelBounds(leaf,metrics);var area=panel.labelAreaBounds(leaf,metrics);
-                    double start=area.getX();
-                    double fraction=align.equals("left")?0:align.equals("center")?.5:1;
-                    require(Math.abs(bounds.getX()-start-fraction*(panel.maxLabelWidth-bounds.getWidth()))<1e-7,"Incorrect text alignment geometry");
+                panel.align=align;
+                for(double fraction:new double[]{-.01,0,.01,.25,.49,.5,.51,.75,.99,1,1.01}) {
+                    double p=panel.archSide+fraction*arcLength;
+                    leaf.setDoubleVariable(p);
+                    var geometry=panel.archLabelGeometry(leaf,metrics);
+                    var contour=panel.arch(panel.outer,p);
+                    var farther=panel.arch(panel.outer+1,p);
+                    double outward= (farther.x-contour.x)*Math.cos(geometry.rotation())
+                        +(farther.y-contour.y)*Math.sin(geometry.rotation());
+                    require(Math.abs(Math.abs(outward)-1)<1e-7,"Arch label is not radial at "+fraction);
+                    require(Math.abs(geometry.rotation())<=Math.PI/2,"Arch label is upside down");
+                    double unused=panel.maxLabelWidth-width;
+                    double offset=align.equals("left")?0:align.equals("center")?unused/2:unused;
+                    double expected=outward<0?-distance-panel.maxLabelWidth+offset:distance+offset;
+                    require(Math.abs(geometry.x()-expected)<1e-7,"Incorrect arch label alignment or gap");
+
+                    if(fraction==.5) {
+                        var tip=panel.tips.get(leaf);
+                        tip.setLocation(panel.arch(code==6?panel.outer:leaf.getRadicusIfNeeded(),p));
+                        var background=geometry.boundsAt(tip.x,tip.y).getBounds2D();
+                        var image=new BufferedImage(panel.logicalWidth,panel.logicalHeight,BufferedImage.TYPE_INT_ARGB);
+                        var graphics=image.createGraphics();
+                        graphics.setFont(panel.labelFont);
+                        panel.drawLabels(graphics);
+                        graphics.dispose();
+                        require(background.getHeight()>background.getWidth(),"Apex label background is not vertical");
+                        require(Arrays.stream(image.getRGB((int)background.getX(),(int)background.getY(),
+                            (int)background.getWidth(),(int)background.getHeight(),null,0,(int)background.getWidth()))
+                            .anyMatch(pixel->pixel==java.awt.Color.YELLOW.getRGB()),"Rotated arch background was not painted");
+                    }
                 }
-                textX[index++]=panel.labelBounds(panel.named.get("A"),metrics).getX();
             }
-            require(textX[0]<textX[1] && textX[1]<textX[2],"Text alignment anchors are not ordered");
         }
         for(int code:new int[]{5,6}) for(int[] size:new int[][]{{400,1400},{1400,400},{800,800}}) {
             JSONObject scene=JSON.parseObject(SCENE,Feature.OrderedField);
@@ -652,20 +680,18 @@ public final class YyTreeGeometryTest {
                     var geometry=panel.circularLabelGeometry(leaf,fm);
                     double near=Math.min(Math.abs(geometry.x()),Math.abs(geometry.x()+fm.stringWidth(leaf.getName())));
                     require(Math.abs(near-6-gap)<1e-7,"Circular gap omitted marker radius or gap");
+                } else if(code==5||code==6) {
+                    var geometry=panel.archLabelGeometry(leaf,fm);
+                    var contour=panel.arch(panel.outer,leaf.getDoubleVariable());
+                    var farther=panel.arch(panel.outer+1,leaf.getDoubleVariable());
+                    double outward=(farther.x-contour.x)*Math.cos(geometry.rotation())
+                        +(farther.y-contour.y)*Math.sin(geometry.rotation());
+                    double start=outward<0?-geometry.x()-panel.maxLabelWidth:geometry.x();
+                    require(Math.abs(start-6-gap)<1e-7,"Arch label region does not follow its own tip");
                 } else {
                     var area=panel.labelAreaBounds(leaf,fm);
                     require(area.getWidth()==fm.stringWidth("Longest leaf WWW"),"Label regions do not use longest measured width");
-                    double nx=1,ny=0;
-                    if(code==5||code==6) {
-                        var contour=panel.arch(panel.outer,leaf.getDoubleVariable());
-                        var farther=panel.arch(panel.outer+1,leaf.getDoubleVariable());
-                        nx=farther.x-contour.x;ny=farther.y-contour.y;
-                    }
-                    double nearest=Double.POSITIVE_INFINITY;
-                    for(double x:new double[]{area.getMinX(),area.getMaxX()})
-                        for(double y:new double[]{area.getMinY(),area.getMaxY()})
-                            nearest=Math.min(nearest,(x-tip.x)*nx+(y-tip.y)*ny);
-                    require(Math.abs(nearest-6-gap)<1e-7,"Label region does not follow its own tip in layout "+code);
+                    require(Math.abs(area.getMinX()-tip.x-6-gap)<1e-7,"Label region does not follow its own tip in layout "+code);
                     require(bounds.getX()==area.getX(),"Left alignment did not start at the region edge");
                     if(code==1||code==2||code==7)
                         require(Math.abs(bounds.getX()-tip.x-6-gap)<1e-7,"Right-facing label has extra blank space");

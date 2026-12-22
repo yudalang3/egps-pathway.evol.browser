@@ -213,7 +213,7 @@ print.yytree <- function(x, ..., new_window = FALSE) {
     if (!is.null(layer$df)) for (column in intersect(c("fill", "color"), names(layer$df))) layer$df[[column]] <- .color(layer$df[[column]])
     layer
   })
-  arrays <- c("labels", "margins", "names", "levels", "colors", "values", "titles", "limits", "palette", "order")
+  arrays <- c("labels", "margins", "names", "levels", "colors", "values", "titles", "limits", "palette", "order", "start_anchor", "end_anchor")
   normalize <- function(value, key = "") {
     if (is.null(value)) return(NULL)
     if (is.data.frame(value) || is.matrix(value)) return(value)

@@ -95,6 +95,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'PDF/SVG/PPTX verification failed.' }
     & $PdfPython scripts/test_yytree_exports_structural.py $exports
     if ($LASTEXITCODE -ne 0) { throw 'Export verifier negative cases failed.' }
+    Copy-Item -LiteralPath (Join-Path $release 'yytree_0.1.0.tar.gz'),(Join-Path $release 'yytree_0.1.0.zip') -Destination $dist -Force
+    & $rscript --vanilla scripts/update_yytree_library.R (Join-Path $dist 'yytree_0.1.0.zip')
+    if ($LASTEXITCODE -ne 0) { throw 'Stable local library update failed.' }
     & $rscript --vanilla scripts/test_yytree_hidden_label_tracks.R $Egps
     if ($LASTEXITCODE -ne 0) { throw 'Hidden-label track regression failed.' }
     $labelParameters = @('--vanilla','scripts/test_yytree_label_parameters.R',$Egps)
@@ -109,9 +112,6 @@ try {
         & $rscript @circularLabels --hidpi
         if ($LASTEXITCODE -ne 0) { throw 'High-DPI circular label regression failed.' }
     }
-    Copy-Item -LiteralPath (Join-Path $release 'yytree_0.1.0.tar.gz'),(Join-Path $release 'yytree_0.1.0.zip') -Destination $dist -Force
-    & $rscript --vanilla scripts/update_yytree_library.R (Join-Path $dist 'yytree_0.1.0.zip')
-    if ($LASTEXITCODE -ne 0) { throw 'Stable local library update failed.' }
     if ($Gui) {
         & $rscript --vanilla scripts/test_yytree_basic_preview.R $Egps
         if ($LASTEXITCODE -ne 0) { throw 'Fresh local package basic preview test failed.' }

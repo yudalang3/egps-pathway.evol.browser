@@ -1,0 +1,5 @@
+UniProt Database License Notification
+Recorded: 2026-12-09T15:12:00+08:00
+User notified to review UniProt terms and license:
+- https://www.uniprot.org/help/license
+- https://www.uniprot.org/help/api_queries

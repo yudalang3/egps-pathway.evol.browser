@@ -2,6 +2,7 @@ package api.rpython.yytree;
 
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import module.evolview.model.tree.GraphicsNode;
 import java.awt.*;
 import java.awt.geom.*;
 import java.awt.image.BufferedImage;
@@ -203,6 +204,42 @@ final class FreeShapes {
         return "matrix(c("+String.join(", ",values)+"), nrow = "+rows.size()+", byrow = TRUE)";
     }
     static String vector(JSONArray values) { List<String> out=new ArrayList<>();for(Object v:values)out.add(r(v));return "c("+String.join(", ",out)+")"; }
+    // Leaf labels survive node renumbering. Two different child subtrees identify an MRCA.
+    private static String representative(GraphicsNode node) {
+        while (node.getChildCount() > 0) node = (GraphicsNode) node.getChildAt(0);
+        return node.getName();
+    }
+
+    void bind(JSONObject layer, boolean start, GraphicsNode node) {
+        String key = start ? "start_anchor" : "end_anchor";
+        layer.remove(key);
+        if (node == null || node.getChildCount() == 1) return;
+        JSONArray selector = new JSONArray();
+        selector.add(representative(node));
+        if (node.getChildCount() > 1) selector.add(representative((GraphicsNode) node.getChildAt(1)));
+        layer.put(key, selector);
+    }
+
+    void resolveAnchors(JSONObject layer) {
+        for (String key : List.of("start_anchor", "end_anchor")) {
+            if (!layer.containsKey(key)) continue;
+            JSONArray names = layer.getJSONArray(key);
+            if (names == null || names.isEmpty() || names.size() > 2 || canvas.named.size() != canvas.leaves.size())
+                throw new IllegalArgumentException("An anchor needs one or two unique leaf names.");
+            GraphicsNode node = names.size() == 1 ? canvas.named.get(names.getString(0))
+                    : canvas.mrca(names.getString(0), names.getString(1));
+            if (node == null) throw new IllegalArgumentException("Unknown anchor leaf: " + names.getString(0));
+            Point2D point = node.getChildCount() == 0 ? canvas.tips.get(node)
+                    : new Point2D.Double(node.getXSelf(), node.getYSelf());
+            boolean start = key.equals("start_anchor");
+            switch (layer.getString("type")) {
+                case "line", "arrow" -> setPoint(layer, start ? "x1" : "x2", start ? "y1" : "y2", point);
+                case "bezier" -> setPoint(layer, "points", start ? 0 : 3, point);
+                default -> throw new IllegalArgumentException("Only lines, arrows and cubic curves accept endpoint anchors.");
+            }
+        }
+    }
+
     static String code(JSONObject l) {
         String type=l.getString("type"),name=type.equals("free_heatmap")?type:"free_"+type;List<String> args=new ArrayList<>();
         for(String key:new String[]{"x","y","width","height","x1","y1","x2","y2","text"})if(l.containsKey(key))args.add(key+" = "+r(l.get(key)));
@@ -213,6 +250,8 @@ final class FreeShapes {
             args.add("matrix = "+matrix(source.getJSONArray("matrix")));args.add("colors = "+vector(source.getJSONArray("colors")));
             args.add("limits = "+(source.get("limits")==null?"NULL":vector(source.getJSONArray("limits"))));
         }
+        for (String key : List.of("start_anchor", "end_anchor"))
+            if (l.containsKey(key)) args.add(key + " = " + vector(l.getJSONArray(key)));
         args.add("mode = "+quote(l.getString("mode")));
         if(type.equals("text")) {
             args.add("locator = "+quote(l.getString("locator")));args.add("gap = "+r(l.get("gap")));args.add("color = "+r(l.get("fill_color")));args.add("size = "+r(l.get("size")));

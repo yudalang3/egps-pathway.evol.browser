@@ -12,7 +12,7 @@ Draw cubic Bezier curves and ribbons
 }
 \usage{
 free_bezier(points, mode = "relative", line_color = "black", line_thickness = 1,
-    line_type = "solid")
+    line_type = "solid", start_anchor = NULL, end_anchor = NULL)
 free_bezier_ring(points1, points2, mode = "relative", fill_color = "grey",
     line_color = NA, line_thickness = 1, line_type = "solid")
 }
@@ -24,6 +24,8 @@ free_bezier_ring(points1, points2, mode = "relative", fill_color = "grey",
 \strong{\code{free_bezier_ring}:} Boundary stroke color, default \code{NA} (no outline). Supply a color to draw the entire closed boundary. An R color name, \code{#RRGGBB} or \code{#RRGGBBAA}; alpha is supported.}
 \item{line_thickness}{One finite nonnegative stroke width in logical pixels. Default 1; 0 hides the stroke.}
 \item{line_type}{One string: \code{"solid"} (default), \code{"dashed"}, or \code{"dotted"}.}
+\item{start_anchor}{\strong{\code{free_bezier} only:} Optional tip name or pair of distinct tip names identifying their most recent common ancestor, e.g. \code{c("A","B")}. At each layout the selected node replaces the corresponding endpoint coordinates. Other coordinates remain in the specified mode. The default \code{NULL} keeps a fixed canvas endpoint. With Snap To Point and Follow snapped nodes enabled, the editor records these names. Drag an endpoint away or use Detach to release it.}
+\item{end_anchor}{\strong{\code{free_bezier} only:} Optional tip name or pair of distinct tip names identifying their most recent common ancestor, e.g. \code{c("A","B")}. At each layout the selected node replaces the corresponding endpoint coordinates. Other coordinates remain in the specified mode. The default \code{NULL} keeps a fixed canvas endpoint. With Snap To Point and Follow snapped nodes enabled, the editor records these names. Drag an endpoint away or use Detach to release it.}
 \item{points1}{\strong{\code{free_bezier_ring} only:} Required finite numeric four-row, two-column (x, y) matrix: start, control 1, control 2 and end of the first boundary.}
 \item{points2}{\strong{\code{free_bezier_ring} only:} Required matrix with the same format for the second boundary, ordered in the same start-to-end direction as points1 (do not reverse its rows).}
 \item{fill_color}{\strong{\code{free_bezier_ring} only:} Ribbon fill color, default \code{"grey"}; \code{NA} disables filling. An R color name, \code{#RRGGBB} or \code{#RRGGBBAA}; alpha is supported.}

@@ -67,7 +67,21 @@ public final class FreeShapeEditorTest {
         p.navigation.mousePressed(event(p,MouseEvent.MOUSE_PRESSED,b.getCenterX(),b.getCenterY(),1));p.navigation.mouseDragged(event(p,MouseEvent.MOUSE_DRAGGED,b.getCenterX()+10,b.getCenterY()+10,1));
         e.eventDispatched(new MouseEvent(p.hint,MouseEvent.MOUSE_RELEASED,System.currentTimeMillis(),0,0,0,1,false,MouseEvent.BUTTON1));require(!e.isDragging(),"Outside release left a stale shape drag");e.undo();
         // Endpoints snap to tree nodes, but whole-object translation does not.
-        e.setTool("arrow");drag(p,100,200,200,200);p.snap.setSelected(true);var node=p.nodePoints.getFirst();JSONObject arrow=e.layers.getLast();Point2D endpoint=new Point2D.Double(g.value(arrow,"x2",true),g.value(arrow,"y2",false));drag(p,endpoint.getX(),endpoint.getY(),node.x()+3/p.canvas.zoom,node.y()+2/p.canvas.zoom);near(g.value(e.layers.getLast(),"x2",true),node.x(),"Arrow node snap x");near(g.value(e.layers.getLast(),"y2",false),node.y(),"Arrow node snap y");e.delete();
+        e.setTool("arrow");drag(p,100,200,200,200);p.snap.setSelected(true);var node=p.nodePoints.getFirst();JSONObject arrow=e.layers.getLast();Point2D endpoint=new Point2D.Double(g.value(arrow,"x2",true),g.value(arrow,"y2",false));drag(p,endpoint.getX(),endpoint.getY(),node.x()+3/p.canvas.zoom,node.y()+2/p.canvas.zoom);near(g.value(e.layers.getLast(),"x2",true),node.x(),"Arrow node snap x");near(g.value(e.layers.getLast(),"y2",false),node.y(),"Arrow node snap y");
+        require(e.layers.getLast().containsKey("end_anchor"), "Missing persistent tip selector");
+        p.snap.setSelected(false);
+        drag(p,node.x(),node.y(),250,240);
+        require(!e.layers.getLast().containsKey("end_anchor"),"Endpoint did not detach");
+        e.undo();
+        require(e.layers.getLast().containsKey("end_anchor"),"Undo lost node anchor");
+        e.redo();
+        require(!e.layers.getLast().containsKey("end_anchor"),"Redo restored detached anchor");
+        e.followNodes.setSelected(false);
+        p.snap.setSelected(true);
+        drag(p,250,240,node.x(),node.y());
+        require(!e.layers.getLast().containsKey("end_anchor"),"Snap-only mode created a binding");
+        e.followNodes.setSelected(true);
+        e.delete();
         BufferedImage image=new BufferedImage(1000,800,BufferedImage.TYPE_INT_ARGB);Graphics2D graphics=image.createGraphics();e.paintContents(graphics);e.paintOverlay(graphics);graphics.dispose();
         require(p.canvas.sceneDrawCount.get()==paints,"Shape editing redrew the tree");require(original.equals(p.canvas.scene.toJSONString()),"Editing changed original scene");
         String code=FreeShapes.code(e.layers);require(code.startsWith("+ free_")&&code.contains("matrix(c(")&&code.contains("\\\"title\\\""),"R serialization missed content");

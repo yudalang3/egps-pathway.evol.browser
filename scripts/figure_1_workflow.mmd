@@ -1,0 +1,14 @@
+flowchart LR
+    desktop["MTV-GUI<br/>Edit tree"]
+    compose["R · yytree<br/>Compose tree + layers"]
+    preview["GUI preview<br/>Edit free shapes"]
+    replay["Fresh R session<br/>Replay and export"]
+    desktop -->|Newick| compose
+    compose -->|Open preview| preview
+    preview -->|Copy R code manually| replay
+    classDef desktopStyle fill:#F7F1E8,stroke:#A57C47,color:#182531
+    classDef rStyle fill:#EDF3F8,stroke:#7095B1,color:#182531
+    classDef guiStyle fill:#E9F3F0,stroke:#5B9483,color:#182531
+    class desktop desktopStyle
+    class compose,replay rStyle
+    class preview guiStyle

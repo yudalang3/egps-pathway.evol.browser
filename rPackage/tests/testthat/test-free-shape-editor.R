@@ -1,3 +1,14 @@
+test_that("endpoint selectors persist and reject invalid names", {
+  tree <- yytree("((A:1,B:1):1,C:2);")
+  plain <- free_line(0, 0, 1, 1)
+  expect_false("start_anchor" %in% names(plain))
+  line <- free_line(0, 0, 1, 1, start_anchor = "C", end_anchor = c("B","A"))
+  expect_equal((tree + line)$layers[[1]]$end_anchor, c("B","A"))
+  expect_error(tree + free_arrow(0,0,1,1,end_anchor="unknown"), "uniquely named")
+  for (invalid in list("", NA_character_, 3, c("A","A"), c("A","B","C")))
+    expect_error(free_bezier(matrix(1:8,4), start_anchor=invalid), "start_anchor")
+})
+
 test_that("arrow heads have validated independent dimensions", {
   arrow <- free_arrow(.1, .2, .3, .4, line_thickness = 5, head_style = "filled", head_length = 20, head_width = 14)
   expect_equal(arrow$head_style, "filled")
@@ -46,7 +57,7 @@ test_that("all 18 editor scenarios replay their layers and round-trip through RD
   for (fixture in fixtures) {
     code <- trimws(fixture$code)
     expr <- if (identical(code, "# No free shapes")) "base_plot" else paste("base_plot", code)
-    replayed <- eval(parse(text = expr))
+    replayed <- eval(parse(text = expr, encoding = "UTF-8"))
     expect_s3_class(replayed, "yytree")
     expect_identical(serialize(base_plot, NULL), base_snapshot)
     saveRDS(replayed, rds)
@@ -71,7 +82,8 @@ test_that("all 18 editor scenarios replay their layers and round-trip through RD
   expect_error(verify_replay_evidence(fixtures, audit), "Z-order probe")
   expect_false(replay_equal(600 + 1e-10, 600, replay_geometry_tol))
   expect_true(replay_equal(600 + 5e-13, 600, replay_geometry_tol))
-  first_actual <- jsonlite::fromJSON(.scene_json(eval(parse(text = paste("base_plot", fixtures[[1]]$code)))),
+  first <- eval(parse(text = paste("base_plot", fixtures[[1]]$code), encoding = "UTF-8"))
+  first_actual <- jsonlite::fromJSON(.scene_json(first),
                                      simplifyVector = FALSE)$layers
   first_with_null <- first_actual
   first_with_null[[1]]["extra_null"] <- list(NULL)

@@ -506,6 +506,15 @@ public final class YyTreeBridge {
             // Keep tracks on a common contour, outside the actual label boxes.
             labelWidth=0;
             for(GraphicsNode leaf:leaves) {
+                if(labels && (code==5||code==6)) {
+                    Shape box=archLabelGeometry(leaf,metrics).boundsAt(tips.get(leaf).x,tips.get(leaf).y);
+                    double[] corner=new double[2];
+                    for(PathIterator path=box.getPathIterator(null);!path.isDone();path.next()) {
+                        if(path.currentSegment(corner)!=PathIterator.SEG_CLOSE)
+                            labelWidth=Math.max(labelWidth,Math.hypot(corner[0]-centerX,Math.min(0,corner[1]-archTop))-outer);
+                    }
+                    continue;
+                }
                 Rectangle2D bounds=labels?labelBounds(leaf,metrics):new Rectangle2D.Double(
                     tips.get(leaf).x-markerRadius,tips.get(leaf).y-markerRadius,2*markerRadius,2*markerRadius);
                 if(code==3||code==4) {
@@ -520,6 +529,7 @@ public final class YyTreeBridge {
                 } else labelWidth=Math.max(labelWidth,(code==7?slantLocalBounds(bounds).getMaxX():bounds.getMaxX())-trackBaseX);
             }
             walk(root,n -> { if(n.getChildCount()>0) positions.put(n,meanChildren(n)); });
+            for (JSONObject layer : layers) if (layer.containsKey("mode")) freeShapes.resolveAnchors(layer);
         }
         double meanChildren(GraphicsNode node) {
             double sum=0;
@@ -694,8 +704,8 @@ public final class YyTreeBridge {
         void drawLabels(Graphics2D g) {
             FontMetrics fm=g.getFontMetrics();
             for(GraphicsNode leaf:leaves) {
-                if(code==3||code==4||code==7) {
-                    TipLabelGeometry placement=code==7?slantLabelGeometry(leaf,fm):circularLabelGeometry(leaf,fm);
+                if(code>=3) {
+                    TipLabelGeometry placement=tipLabelGeometry(leaf,fm);
                     Point2D tip=tips.get(leaf);
                     Graphics2D label=(Graphics2D)g.create();
                     try {
@@ -712,6 +722,13 @@ public final class YyTreeBridge {
                 g.setColor(Color.BLACK);g.drawString(leaf.getName(),(float)x,(float)(bounds.getY()+fm.getAscent()));
             }
         }
+        private TipLabelGeometry tipLabelGeometry(GraphicsNode leaf,FontMetrics fm) {
+            return switch(code) {
+                case 5,6 -> archLabelGeometry(leaf,fm);
+                case 7 -> slantLabelGeometry(leaf,fm);
+                default -> circularLabelGeometry(leaf,fm);
+            };
+        }
         TipLabelGeometry circularLabelGeometry(GraphicsNode leaf,FontMetrics fm) {
             double angle=((-leaf.getAngleIfNeeded()%360)+540)%360-180;
             boolean flip=angle>90||angle< -90;
@@ -719,6 +736,18 @@ public final class YyTreeBridge {
             double width=fm.stringWidth(leaf.getName()),distance=sizes.getOrDefault(leaf,0.0)+gapLength;
             double x=flip?-distance-width:distance,baseline=(fm.getAscent()-fm.getDescent())/2.0;
             return new TipLabelGeometry(x,baseline,Math.toRadians(angle),new Rectangle2D.Double(x,baseline-fm.getAscent(),width,fm.getHeight()));
+        }
+        TipLabelGeometry archLabelGeometry(GraphicsNode leaf,FontMetrics fm) {
+            double p=leaf.getDoubleVariable();
+            double angle=p<archSide?-Math.PI:p>=archSide+Math.PI*archRadius?0:(p-archSide)/archRadius-Math.PI;
+            boolean flip=angle< -Math.PI/2;
+            double rotation=flip?angle+Math.PI:angle;
+            double distance=sizes.getOrDefault(leaf,0.0)+gapLength;
+            double width=fm.stringWidth(leaf.getName()),height=fm.getHeight();
+            double unusedWidth=maxLabelWidth-width;
+            double offset=switch(align){case "right"->unusedWidth;case "center"->unusedWidth/2;default->0;};
+            double x=(flip?-distance-maxLabelWidth:distance)+offset;
+            return new TipLabelGeometry(x,fm.getAscent()-height/2,rotation,new Rectangle2D.Double(x,-height/2,width,height));
         }
         TipLabelGeometry slantLabelGeometry(GraphicsNode leaf,FontMetrics fm) {
             double width=fm.stringWidth(leaf.getName()),distance=sizes.getOrDefault(leaf,0.0)+gapLength;
@@ -733,23 +762,14 @@ public final class YyTreeBridge {
             if(code==7)return slantFrame().createTransformedShape(new Rectangle2D.Double(
                 along(tip.getX(),tip.getY())+sizes.getOrDefault(leaf,0.0)+gapLength,
                 across(tip.getX(),tip.getY())-fm.getHeight()/2.0,maxLabelWidth,fm.getHeight())).getBounds2D();
-            double nx=1,ny=0;
-            if(code==5||code==6) {
-                double p=leaf.getDoubleVariable();
-                if(p<archSide)nx=-1;
-                else if(p<archSide+Math.PI*archRadius) {
-                    double angle=(p-archSide)/archRadius;nx=-Math.cos(angle);ny=-Math.sin(angle);
-                }
-            }
             double height=fm.getHeight();
-            double distance=sizes.getOrDefault(leaf,0.0)+gapLength+(Math.abs(nx)*maxLabelWidth+Math.abs(ny)*height)/2;
-            return new Rectangle2D.Double(tip.getX()+nx*distance-maxLabelWidth/2,
-                tip.getY()+ny*distance-height/2,maxLabelWidth,height);
+            double distance=sizes.getOrDefault(leaf,0.0)+gapLength;
+            return new Rectangle2D.Double(tip.getX()+distance,tip.getY()-height/2,maxLabelWidth,height);
         }
         Rectangle2D labelBounds(GraphicsNode leaf,FontMetrics fm) {
-            if(code==3||code==4||code==7) {
+            if(code>=3) {
                 Point2D tip=tips.get(leaf);
-                return (code==7?slantLabelGeometry(leaf,fm):circularLabelGeometry(leaf,fm)).boundsAt(tip.getX(),tip.getY()).getBounds2D();
+                return tipLabelGeometry(leaf,fm).boundsAt(tip.getX(),tip.getY()).getBounds2D();
             }
             Rectangle2D area=labelAreaBounds(leaf,fm);int width=fm.stringWidth(leaf.getName());
             double offset=switch(align){case "right"->maxLabelWidth-width;case "center"->(maxLabelWidth-width)/2;default->0;};

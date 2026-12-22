@@ -284,6 +284,12 @@ inner_node_annotation <- function(name1 = NULL, name2 = NULL, text = NULL, shape
 
 `+.yytree` <- function(e1, e2) {
   if (!inherits(e2, "yytree_layer")) stop("Only yytree layers can be added.")
+  for (key in c("start_anchor", "end_anchor")) {
+    for (tip in e2[[key]]) {
+      if (sum(e1$tree$labels == tip, na.rm = TRUE) != 1L)
+        stop("Anchor requires one uniquely named leaf: ", tip)
+    }
+  }
   if (e2$type == "leaf_label_render") {
     visible <- FALSE
     for (layer in e1$layers) if (layer$type == "leaf_labels") visible <- layer$show

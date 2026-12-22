@@ -46,6 +46,8 @@ AGENTS.md
 
 launch.md
 
+/data
+
 *~
 ## 忽略临时的jar文件，注意：版本号可能变化
 egps-pathway.browser-*.jar
@@ -55,3 +57,7 @@ orig_matrials/
 temp/
 /rPackage/library/
 /to_be_deleted/
+
+manuscripts/workthrough
+manuscripts/
+__pycache__/

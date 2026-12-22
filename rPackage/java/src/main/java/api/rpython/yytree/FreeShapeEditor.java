@@ -34,6 +34,8 @@ final class FreeShapeEditor implements AWTEventListener {
     private final Deque<State> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
     private JSONObject original,draft;
     private Point2D press,pointer,snapped;
+    private YyTreePreview.NodePoint snapTarget, pressTarget;
+    final JCheckBox followNodes = new JCheckBox("Follow snapped nodes", true);
     private Handle draggingHandle;
     private State beforeDrag;
     private boolean updating,disposed;
@@ -81,6 +83,8 @@ final class FreeShapeEditor implements AWTEventListener {
         List<String> names=new ArrayList<>();names.add("select");names.addAll(Arrays.asList(TYPES));
         for(String type:names){JToggleButton button=new JToggleButton(type.equals("select")?"Select":functionName(type));group.add(button);tools.put(type,button);palette.add(button);
             button.setToolTipText("<html>"+toolHelp(type)+"<br>Escape cancels the current operation.</html>");button.addActionListener(e->setTool(type));}
+        followNodes.setToolTipText("<html>With Snap To Point, attach line, arrow and cubic curve endpoints to leaves or branching nodes.<br>Drag a handle away to detach it. Moving the whole object releases both endpoints.</html>");
+        palette.add(followNodes, "span 2");
         left.add(palette);
         objects=new JList<>();objects.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);objects.putClientProperty("html.disable",true);
         objects.addListSelectionListener(e->{if(!updating&&!e.getValueIsAdjusting()){cancelGesture();selected=objects.getSelectedIndex();refreshProperties();preview.canvas.repaint();}});
@@ -111,9 +115,9 @@ final class FreeShapeEditor implements AWTEventListener {
     void pointerExited(){if(!isDragging()){pointer=null;snapped=null;preview.canvas.repaint();}}
     Point2D logical(MouseEvent e){return new Point2D.Double(e.getX()/preview.canvas.zoom,e.getY()/preview.canvas.zoom);}
     Point2D snap(Point2D point) {
-        snapped=null;if(preview.snap.isSelected()){
+        snapTarget=null;snapped=null;if(preview.snap.isSelected()){
             double best=Math.pow(12/preview.canvas.zoom,2);
-            for(var node:preview.nodePoints){double distance=point.distanceSq(node.x(),node.y());if(distance<=best){best=distance;snapped=new Point2D.Double(node.x(),node.y());}}
+            for(var node:preview.nodePoints){double distance=point.distanceSq(node.x(),node.y());if(distance<=best){best=distance;snapTarget=node;snapped=new Point2D.Double(node.x(),node.y());}}
         }
         preview.snappedCoordinates.setText(snapped==null?"Snap: —":String.format(Locale.ROOT,"Snap: Pixel: (%.1f, %.1f)",snapped.getX(),snapped.getY()));
         return snapped==null?point:snapped;
@@ -132,7 +136,7 @@ final class FreeShapeEditor implements AWTEventListener {
             if(text!=null){JSONObject l=base("text");l.put("x",anchor.getX());l.put("y",anchor.getY());l.put("text",text);add(l);}return true;
         }
         if(!tool.equals("select")){
-            press=snap(p);draft=template(tool,press,press);startReleaseListener();return true;
+            press=snap(p);pressTarget=snapTarget;draft=template(tool,press,press);startReleaseListener();return true;
         }
         draggingHandle=handleAt(p);
         if(draggingHandle==null){selected=hit(p);refresh();}
@@ -149,12 +153,35 @@ final class FreeShapeEditor implements AWTEventListener {
         if(!active||press==null)return false;
         if((e.getModifiersEx()&InputEvent.BUTTON1_DOWN_MASK)==0){cancelGesture();return true;}
         Point2D p=logical(e);pointer=p;
-        if(draft!=null&&!tool.equals("polygon")){draft=template(tool,press,snap(p));}
+        if(draft!=null&&!tool.equals("polygon")){
+            Point2D end = snap(p);
+            draft=template(tool,press,end);
+            if (followNodes.isSelected() && List.of("line","arrow","bezier").contains(tool)) {
+                // The curve template is constructed left-to-right, even on reverse drags.
+                boolean forward = !tool.equals("bezier") || press.getX() <= end.getX();
+                if (pressTarget != null) geometry.bind(draft, forward, pressTarget.node());
+                if (snapTarget != null) geometry.bind(draft, !forward, snapTarget.node());
+                geometry.resolveAnchors(draft);
+            }
+        }
         else if(original!=null&&selected>=0){
             JSONObject changed=FreeShapes.copy(original);
-            if(draggingHandle==null)geometry.transform(changed,AffineTransform.getTranslateInstance(p.getX()-press.getX(),p.getY()-press.getY()));
-            else if(draggingHandle.key().equals("x1")||draggingHandle.key().equals("x2")){String x=draggingHandle.key();geometry.setPoint(changed,x,x.equals("x1")?"y1":"y2",snap(p));}
-            else if(!draggingHandle.key().equals("box"))geometry.setPoint(changed,draggingHandle.key(),draggingHandle.index(),snap(p));
+            if(draggingHandle==null){
+                changed.remove("start_anchor");
+                changed.remove("end_anchor");
+                geometry.transform(changed,AffineTransform.getTranslateInstance(p.getX()-press.getX(),p.getY()-press.getY()));
+            }
+            else if(!draggingHandle.key().equals("box")){
+                String key = draggingHandle.key();
+                int index = draggingHandle.index();
+                Point2D point = snap(p);
+                boolean segment = key.equals("x1") || key.equals("x2");
+                if (segment) geometry.setPoint(changed,key,key.equals("x1")?"y1":"y2",point);
+                else geometry.setPoint(changed,key,index,point);
+                if (segment || ("bezier".equals(changed.getString("type")) && (index==0 || index==3)))
+                    geometry.bind(changed, segment ? key.equals("x1") : index==0,
+                            followNodes.isSelected() && snapTarget!=null ? snapTarget.node() : null);
+            }
             else resize(changed,p,e.isShiftDown());
             layers.set(selected,changed);codeTimer.restart();
         }
@@ -167,6 +194,7 @@ final class FreeShapeEditor implements AWTEventListener {
         double sy=a[1]==.5||b.getHeight()==0?1:Math.max(.01,(p.getY()-fy)/(draggingHandle.point().getY()-fy));
         if("text".equals(original.getString("type"))||keepRatio){double scale=a[0]==.5?sy:a[1]==.5?sx:Math.max(sx,sy);sx=sy=scale;}
         AffineTransform tx=new AffineTransform();tx.translate(fx,fy);tx.scale(sx,sy);tx.translate(-fx,-fy);geometry.transform(changed,tx);
+        geometry.resolveAnchors(changed);
     }
     boolean mouseReleased(MouseEvent e) {
         if(!active||press==null)return false;
@@ -283,7 +311,25 @@ final class FreeShapeEditor implements AWTEventListener {
         JSONObject l=layers.get(selected);String type=l.getString("type");
         JComboBox<String> modes=new JComboBox<>(new String[]{"relative","percent","pixel"});modes.setSelectedItem(l.getString("mode"));properties.add(new JLabel("mode"));properties.add(modes);
         modes.addActionListener(e->{if(selected>=0){remember(state());JSONObject changed=FreeShapes.copy(layers.get(selected));geometry.mode(changed,(String)modes.getSelectedItem());layers.set(selected,changed);refresh();}});
-        for(String key:new String[]{"x","y","width","height","x1","y1","x2","y2","text","size","locator","gap"})if(l.containsKey(key))field(key,l.get(key));
+        for(String key:new String[]{"x","y","width","height","x1","y1","x2","y2","text","size","locator","gap"})if(l.containsKey(key)){
+            if ((key.equals("x1") || key.equals("y1")) && l.containsKey("start_anchor")) continue;
+            if ((key.equals("x2") || key.equals("y2")) && l.containsKey("end_anchor")) continue;
+            field(key,l.get(key));
+        }
+        for (String key : List.of("start_anchor","end_anchor")) if (l.containsKey(key)) {
+            String label = key.equals("start_anchor") ? "Start" : "End";
+            JButton detach = new JButton("Detach " + label.toLowerCase(Locale.ROOT));
+            detach.addActionListener(e -> {
+                remember(state());
+                layers.get(selected).remove(key);
+                refresh();
+            });
+            properties.add(detach);
+            JTextField names = new JTextField(FreeShapes.vector(l.getJSONArray(key)), 12);
+            names.setEditable(false);
+            names.setToolTipText(names.getText());
+            properties.add(names);
+        }
         if(type.equals("text"))field("color",l.get("fill_color"));
         else if(!type.equals("free_heatmap")){
             if(!List.of("line","arrow","bezier").contains(type))field("fill_color",l.get("fill_color"));field("line_color",l.get("line_color"));field("line_thickness",FreeShapes.n(l,"line_thickness",1));field("line_type",l.getString("line_type"));
