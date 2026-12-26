@@ -1,5 +1,7 @@
 # Current Docs Index
 
+> **English** | [简体中文](README_zh.md)
+
 ## Overview
 
 This directory stores the current readable documentation set for the project.
@@ -19,7 +21,8 @@ Documentation follows this convention:
 | Dependency DAG & architecture layers | [module_dependency_dag.md](module_dependency_dag.md) | [module_dependency_dag_zh.md](module_dependency_dag_zh.md) |
 | Dependency tree | [module_dependency_tree.md](module_dependency_tree.md) | [module_dependency_tree_zh.md](module_dependency_tree_zh.md) |
 | VOICE adoption status | [voice_migration_status.md](voice_migration_status.md) | [voice_migration_status_zh.md](voice_migration_status_zh.md) |
-| Module launcher scripts & standalone launch evaluation | [launchers/README.md](../../launchers/README.md) | [standalone_launch_plan.md](../../standalone_launch_plan.md) |
+| Module launcher scripts | — | [launchers/README.md](../../launchers/README.md) |
+| Standalone launch evaluation | — | [standalone_launch_plan.md](../../standalone_launch_plan.md) |
 
 ---
 
@@ -61,7 +64,8 @@ Documentation follows this convention:
 | Topic | English | 中文 |
 |------|---------|------|
 | R/Python bridge entry points | [external_language_api.md](external_language_api.md) | [external_language_api_zh.md](external_language_api_zh.md) |
-| `yytree` R package & examples | [rPackage/README.md](../../rPackage/README.md) | [rPackage/examples/README.md](../../rPackage/examples/README.md) |
+| `yytree` R package guide | — (mostly Chinese) | [rPackage/README.md](../../rPackage/README.md) |
+| `yytree` examples (58 scripts) | [rPackage/examples/README.md](../../rPackage/examples/README.md) (bilingual) | [rPackage/examples/README.md](../../rPackage/examples/README.md) (双语) |
 
 ---
 

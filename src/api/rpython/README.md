@@ -1,5 +1,7 @@
 # External Language Bridge APIs
 
+> **English** | [简体中文](README_zh.md)
+
 ## Overview
 
 `src/api/rpython/` contains the Java bridge surface intended to be called from Python or R wrappers.
@@ -34,4 +36,4 @@ Only public bridge entry points and small bridge helpers should live here. Inter
 
 1. New R/Python-facing Java bridge classes belong under `src/api/rpython`.
 2. Keep the package focused on entry points and lightweight helpers.
-3. If a wrapper depends on a class here, document it in `docs/current/external_language_api.md`.
+3. If a wrapper depends on a class here, document it in `docs/current/external_language_api.md` and `docs/current/external_language_api_zh.md`.

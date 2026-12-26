@@ -1,10 +1,15 @@
 # eGPS Pathway Evolution Browser
 
+> **English** | [简体中文](README_zh.md)
+
 A comprehensive **Pathway evolutionary browser** module suite for evolutionary analysis, multiple sequence alignment (MSA), phylogenetic tree construction, and pathway evolution visualization.
 
-![通路进化浏览器 截图](https://github.com/yudalang3/egps-pathway.evol.browser/blob/main/snapshot/ScreenShot_PEBrowser.png?raw=true)
+![Pathway Evolution Browser screenshot](https://github.com/yudalang3/egps-pathway.evol.browser/blob/main/snapshot/ScreenShot_PEBrowser.png?raw=true)
 
-If you would like a bundled version that includes egps-base, egps-shell, and egps-pathway.evol.browser, please visit: https://github.com/yudalang3/eGPS2.1
+If you would like a bundled version that includes egps-base, egps-shell, and egps-pathway.evol.browser, please visit: https://github.com/EvolGenLab/eGPS_2.0
+
+> [!IMPORTANT]
+> **For end users who don't want to learn eGPS2 in depth**, please go to: https://github.com/yudalang3/egps-pathway.evol.browser/releases/tag/Transfer-Notification
 
 ## Overview
 
@@ -169,7 +174,7 @@ bash launchers/launch_module_modern_tree_view.sh
 bash launchers/launch_module_pathway_family_browser.sh
 ```
 
-Scripts prefer `JAVA_HOME`, then Java on `PATH`; the WSL entries reject Windows Java. First compile and copy resources for the target platform (`compile.bat` on Windows; `bash compile.sh` in WSL) and provide the JARs in `dependency-egps/`. Launchers do not build automatically and use a `12g` maximum heap. Extra arguments are not forwarded to Launcher; import data through the module UI. Windows failures pause to display the error and preserve the exit code. WSL runtime validation is left to the user.
+Scripts prefer `JAVA_HOME`, then Java on `PATH`; the WSL entries reject Windows Java. First compile and copy resources for the target platform (`compile.bat` on Windows; `bash compile.sh` in WSL) and provide the JARs in `dependency-egps/`. Launchers do not build automatically and use a `12g` maximum heap. Extra arguments are not forwarded to Launcher; import data through the module UI. Windows failures pause to display the error and preserve the exit code. WSL scripts have not been runtime-verified; validation is left to the user.
 
 Available filename suffixes: `ambiguous_nucleotide`, `evolutionary_distance_view`, `gene_to_distance`, `msa_to_distance`, `gene_browser`, `gene_family_browser`, `modern_tree_view`, `pathway_family_browser`, `tree_barplot`, `mafft_aligner`, `reference_aligner`, `alignment_trimmer`, `alignment_view`, `alignment_diversity`, `gene_to_msa`, `pathway_illuminator`, `tree_from_distance`, `tree_from_maf`, `tree_from_msa`, `gene_to_tree`, `tree_operator`, `tree_node_collector`, `tree_tanglegram`.
 
@@ -321,8 +326,8 @@ Software source code and the `yytree` R package are licensed under the Apache Li
 ## Documentation
 
 For detailed developer information, see:
-- [docs/current/README.md](docs/current/README.md) - Current documentation index (`CLAUDE.md` / `AGENTS.md` provide local AI developer guidance)
-- [modules_we_have.md](docs/current/modules_we_have.md) - Detailed module specifications
+- [docs/current/README.md](docs/current/README.md) - Current documentation index (local AI developer guidance is in untracked `CLAUDE.md` / `AGENTS.md`)
+- [modules_we_have.md](docs/current/modules_we_have.md) - Detailed module specifications (all 23 modules)
 - [launchers/README.md](launchers/README.md) & [standalone_launch_plan.md](standalone_launch_plan.md) - Module launcher scripts and standalone launch architecture evaluation
 - [rPackage/README.md](rPackage/README.md) - `yytree` R package user and developer guide
 - [src/api/rpython/README.md](src/api/rpython/README.md) - R/Python bridge entry-point guide
@@ -351,4 +356,4 @@ For issues, questions, or contributions, please refer to the project documentati
 
 **Project**: eGPS2 Pathway Evolution Browser
 **Version**: 2.2.0
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-26

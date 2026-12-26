@@ -13,9 +13,39 @@ FORBIDDEN_IN_YYTREE = re.compile(
     re.IGNORECASE,
 )
 EXAMPLES = "module/evolview/moderntreeviewer/examples"
-MODULE_JAR = "egps-pathway.browser-0.0.1.jar"
-SHELL_JAR = "egps-shell-0.0.1.jar"
+MODULE_JAR_PREFIX = "egps-pathway.browser"
+SHELL_JAR_PREFIX = "egps-shell"
+EGPS_JAR_PREFIXES = (
+    "egps-base",
+    "egps-shell",
+    "egps-chorddiagram",
+    "egps-heatmap",
+    "egps-sanky-venn",
+    "egps-SeqTools",
+    "egps-pathway.browser",
+    "egps-mutationPre",
+)
+MODULE_JAR = f"{MODULE_JAR_PREFIX}-0.0.1.jar"
+SHELL_JAR = f"{SHELL_JAR_PREFIX}-0.0.1.jar"
 ITEXT_JAR = "itextpdf-5.1.3.jar"
+
+
+def module_jar_name(egps_version: str = "0.0.1") -> str:
+    return f"{MODULE_JAR_PREFIX}-{egps_version}.jar"
+
+
+def shell_jar_name(egps_version: str = "0.0.1") -> str:
+    return f"{SHELL_JAR_PREFIX}-{egps_version}.jar"
+
+
+def match_egps_jar_prefix(jar_name: str) -> str | None:
+    lowered = jar_name.lower()
+    if not lowered.endswith(".jar"):
+        return None
+    for prefix in EGPS_JAR_PREFIXES:
+        if lowered.startswith(prefix.lower() + "-"):
+            return prefix
+    return None
 ITEXT_LICENSES = tuple(f"com/itextpdf/text/{name}.txt" for name in ("AGPL", "LICENSE", "NOTICE"))
 PUBLIC_REPOS = (
     "https://github.com/EvolGenLab/eGPS_2.0",
@@ -28,7 +58,7 @@ FORBIDDEN_PROPRIETARY_TERMS = (
     "sinh reserves all other rights",
 )
 REMOVED_LEGACY_JARS = re.compile(r"^(?:activation|javax\.mail)(?:-|\.jar)", re.IGNORECASE)
-UNIX_EXEC_SUFFIXES = ("/start.sh", "/launch.sh", "/jre/bin/java", "/Home/bin/java")
+UNIX_EXEC_SUFFIXES = ("/start.sh", "/launch.sh", "/script", "/jre/bin/java", "/Home/bin/java", "/lib/jspawnhelper")
 JAVA_PACKAGE_RE = re.compile(r"(?m)^\s*package\s+([A-Za-z_][\w.]*)\s*;")
 JAVA_TOP_LEVEL_TYPE_RE = re.compile(
     r"(?m)^(?:(?:public|final|abstract|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)\b"
@@ -218,7 +248,9 @@ def check_dependency_jar_clean(contents: bytes, source: str) -> None:
                         f"Incompatible CDDL license text found in {source}!{entry}")
 
 
-def check_egps_zip(root: Path, path: Path) -> None:
+def check_egps_zip(root: Path, path: Path, egps_version: str = "0.0.1") -> None:
+    module_jar = module_jar_name(egps_version)
+    shell_jar = shell_jar_name(egps_version)
     release_lic_dir = root / "packaging/egps-release-licenses"
     expected_licenses = {
         name: (release_lic_dir / name).read_bytes().replace(b"\r\n", b"\n")
@@ -249,10 +281,6 @@ def check_egps_zip(root: Path, path: Path) -> None:
             f"{top}/license/NOTICE.txt": expected_licenses["NOTICE.txt"],
             f"{top}/license/eGPS_licenseTerms.txt": expected_licenses["eGPS_licenseTerms.txt"],
         }
-        mac_resources = f"{top}/eGPS_v2_macOS.app/Contents/Resources"
-        if any(name.startswith(mac_resources + "/") for name in names):
-            for fname, payload in expected_licenses.items():
-                required_entries[f"{mac_resources}/license/{fname}"] = payload
         for rel_entry, expected_bytes in required_entries.items():
             actual = unique_member(archive, [n for n in names if n == rel_entry], f"{path}!{rel_entry}")
             require(actual.replace(b"\r\n", b"\n") == expected_bytes,
@@ -260,6 +288,27 @@ def check_egps_zip(root: Path, path: Path) -> None:
 
         jar_entries = [n for n in names if n.endswith(".jar") and "/dependency-egps/" in f"/{n}"]
         require(bool(jar_entries), f"{path}: no dependency-egps JARs found")
+        seen_egps_prefixes: dict[tuple[str, str], str] = {}
+        version_check_entries = [
+            n for n in names
+            if n.endswith(".jar") and ("/dependency-egps/" in f"/{n}" or "/eGPS_lib/" in f"/{n}")
+        ]
+        for je in version_check_entries:
+            parent_dir, jar_name = je.rsplit("/", 1) if "/" in je else ("", je)
+            prefix = match_egps_jar_prefix(jar_name)
+            if prefix is not None:
+                expected_name = f"{prefix}-{egps_version}.jar"
+                require(
+                    jar_name == expected_name,
+                    f"{path}!{je}: unexpected eGPS module JAR version/name; expected {expected_name}",
+                )
+                key = (parent_dir, prefix)
+                require(
+                    key not in seen_egps_prefixes,
+                    f"{path}!{je}: duplicate eGPS module JAR for {prefix} in {parent_dir}",
+                )
+                seen_egps_prefixes[key] = je
+
         for je in jar_entries:
             jar_name = je.rsplit("/", 1)[-1]
             require(not REMOVED_LEGACY_JARS.search(jar_name),
@@ -268,12 +317,12 @@ def check_egps_zip(root: Path, path: Path) -> None:
             check_dependency_jar_clean(jar_bytes, f"{path}!{je}")
             if jar_name == ITEXT_JAR:
                 check_itext(jar_bytes, f"{path}!{je}")
-            elif jar_name == MODULE_JAR:
+            elif jar_name == module_jar:
                 check_jar(root, jar_bytes, f"{path}!{je}")
-            elif jar_name == SHELL_JAR:
+            elif jar_name == shell_jar:
                 check_shell_jar(root, jar_bytes, f"{path}!{je}")
 
-        for filename in (ITEXT_JAR, MODULE_JAR, SHELL_JAR):
+        for filename in (ITEXT_JAR, module_jar, shell_jar):
             suffix = f"dependency-egps/{filename}"
             members = [name for name in names if name == suffix or name.endswith("/" + suffix)]
             unique_member(archive, members, f"{path}!{suffix}")
@@ -283,15 +332,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--jar", type=Path, default=None)
+    parser.add_argument("--shell-jar", type=Path, default=None)
     parser.add_argument("--egps-zip", type=Path, default=None)
+    parser.add_argument("--egps-version", default="0.0.1")
     parser.add_argument("--itext-jar", type=Path, default=None)
     args = parser.parse_args()
     try:
         check_repo(args.root)
         if args.jar is not None:
             check_jar(args.root, args.jar.read_bytes(), str(args.jar))
+        if args.shell_jar is not None:
+            check_shell_jar(args.root, args.shell_jar.read_bytes(), str(args.shell_jar))
         if args.egps_zip is not None:
-            check_egps_zip(args.root, args.egps_zip)
+            check_egps_zip(args.root, args.egps_zip, egps_version=args.egps_version)
         if args.itext_jar is not None:
             check_itext(args.itext_jar.read_bytes(), str(args.itext_jar))
     except (AssertionError, OSError, zipfile.BadZipFile) as error:

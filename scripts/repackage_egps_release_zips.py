@@ -24,21 +24,55 @@ import stat
 import zipfile
 import json
 import plistlib
-import subprocess
 import tempfile
 import io
 
 from check_egps_launchers import check_launchers, require_arm64
-from check_license_compliance import check_egps_zip, check_jar, check_shell_jar
+from check_license_compliance import (
+    MODULE_JAR_PREFIX,
+    SHELL_JAR_PREFIX,
+    check_egps_zip,
+    check_jar,
+    check_shell_jar,
+    match_egps_jar_prefix,
+    module_jar_name,
+    shell_jar_name,
+)
 
 PROJECTS = ("egps-base", "egps-shell", "egps-chorddiagram", "egps-heatmap",
             "egps-sanky-venn", "egps-SeqTools", "egps-pathway.evol.browser", "egps-mutationPre")
 
 
-def macos_jars(collections: Path) -> dict[str, bytes]:
+def project_jar_prefix(project: str) -> str:
+    return MODULE_JAR_PREFIX if project == "egps-pathway.evol.browser" else project
+
+
+def project_jar_name(project: str, egps_version: str = "0.0.1") -> str:
+    return f"{project_jar_prefix(project)}-{egps_version}.jar"
+
+
+def _prefix_to_target(jars: dict[str, bytes]) -> dict[str, tuple[str, bytes]]:
+    mapping: dict[str, tuple[str, bytes]] = {}
+    for name, payload in jars.items():
+        prefix = match_egps_jar_prefix(name)
+        if prefix is None:
+            raise ValueError(f"Unrecognized eGPS module JAR name: {name}")
+        if prefix in mapping:
+            raise ValueError(f"Duplicate eGPS module JAR for prefix {prefix}: {mapping[prefix][0]} vs {name}")
+        mapping[prefix] = (name, payload)
+    return mapping
+
+
+def _infer_version_from_jars(jars: dict[str, bytes]) -> str:
+    prefix_map = _prefix_to_target(jars)
+    shell_name, _ = prefix_map[SHELL_JAR_PREFIX]
+    return shell_name[len(SHELL_JAR_PREFIX) + 1 : -len(".jar")]
+
+
+def macos_jars(collections: Path, egps_version: str = "0.0.1") -> dict[str, bytes]:
     jars = {}
     for project in PROJECTS:
-        name = "egps-pathway.browser-0.0.1.jar" if project == "egps-pathway.evol.browser" else project + "-0.0.1.jar"
+        name = project_jar_name(project, egps_version)
         payload = (collections / project / name).read_bytes()
         with zipfile.ZipFile(io.BytesIO(payload)) as jar:
             if jar.testzip() is not None:
@@ -47,38 +81,66 @@ def macos_jars(collections: Path) -> dict[str, bytes]:
     return jars
 
 
-def check_macos_jars(root, baseline, candidate, jars):
+def check_macos_jars(root, baseline, candidate, jars, egps_version: str | None = None):
+    prefix_map = _prefix_to_target(jars)
+    ver = egps_version or _infer_version_from_jars(jars)
     with zipfile.ZipFile(baseline) as old, zipfile.ZipFile(candidate) as new:
-        if old.namelist() != new.namelist() or old.comment != new.comment:
-            raise ValueError("macOS archive membership or comment changed")
+        old_infos = old.infolist()
+        new_infos = new.infolist()
+        if len(old_infos) != len(new_infos) or old.comment != new.comment:
+            raise ValueError("macOS archive membership count or comment changed")
         counts = {name: 0 for name in jars}
-        for before, after in zip(old.infolist(), new.infolist()):
-            for attr in ("filename", "date_time", "compress_type", "comment", "extra", "create_system",
+        for before, after in zip(old_infos, new_infos):
+            for attr in ("date_time", "compress_type", "comment", "extra", "create_system",
                          "create_version", "extract_version", "flag_bits", "internal_attr", "external_attr", "volume"):
                 if getattr(before, attr) != getattr(after, attr):
                     raise ValueError(f"macOS member metadata changed: {before.filename}: {attr}")
-            name = before.filename.rsplit("/", 1)[-1]
-            is_module = any(f"/Resources/{folder}/" in before.filename for folder in ("dependency-egps", "eGPS_lib")) and name in jars
-            expected = jars[name] if is_module else old.read(before)
-            if new.read(after) != expected:
-                raise ValueError(f"macOS member payload mismatch: {before.filename}")
+            parent, name = before.filename.rsplit("/", 1) if "/" in before.filename else ("", before.filename)
+            prefix = match_egps_jar_prefix(name)
+            in_lib_dir = any(f"/Resources/{folder}/" in before.filename for folder in ("dependency-egps", "eGPS_lib"))
+            is_module = in_lib_dir and prefix is not None and prefix in prefix_map
             if is_module:
-                counts[name] += 1
+                target_name, expected = prefix_map[prefix]
+                expected_filename = f"{parent}/{target_name}" if parent else target_name
+                if after.filename != expected_filename:
+                    raise ValueError(f"macOS member rename mismatch: {after.filename} != {expected_filename}")
+                if new.read(after) != expected:
+                    raise ValueError(f"macOS member payload mismatch: {after.filename}")
+                counts[target_name] += 1
+            else:
+                if before.filename != after.filename:
+                    raise ValueError(f"macOS non-module member renamed: {before.filename} -> {after.filename}")
+                if new.read(after) != old.read(before):
+                    raise ValueError(f"macOS member payload mismatch: {before.filename}")
         if any(count == 0 for count in counts.values()):
             raise ValueError(f"Missing macOS module JARs: {counts}")
+        for entry in new.namelist():
+            if not any(f"/Resources/{folder}/" in entry for folder in ("dependency-egps", "eGPS_lib")):
+                continue
+            entry_name = entry.rsplit("/", 1)[-1]
+            prefix = match_egps_jar_prefix(entry_name)
+            if prefix is not None and entry_name != f"{prefix}-{ver}.jar":
+                raise ValueError(f"Stale or mismatched macOS module JAR left in archive: {entry}")
         if new.testzip() is not None:
             raise ValueError("Corrupt macOS candidate ZIP")
-    check_jar(root, jars["egps-pathway.browser-0.0.1.jar"], "macOS module")
-    check_shell_jar(root, jars["egps-shell-0.0.1.jar"], "macOS shell")
+    check_jar(root, jars[module_jar_name(ver)], "macOS module")
+    check_shell_jar(root, jars[shell_jar_name(ver)], "macOS shell")
 
 
 def update_macos_jars(baseline, candidate, jars):
+    prefix_map = _prefix_to_target(jars)
     with zipfile.ZipFile(baseline) as old, zipfile.ZipFile(candidate, "w", allowZip64=True) as new:
         new.comment = old.comment
         for info in old.infolist():
-            name = info.filename.rsplit("/", 1)[-1]
-            replace = any(f"/Resources/{folder}/" in info.filename for folder in ("dependency-egps", "eGPS_lib")) and name in jars
-            new.writestr(clone_zipinfo(info), jars[name] if replace else old.read(info))
+            parent, name = info.filename.rsplit("/", 1) if "/" in info.filename else ("", info.filename)
+            prefix = match_egps_jar_prefix(name)
+            in_lib_dir = any(f"/Resources/{folder}/" in info.filename for folder in ("dependency-egps", "eGPS_lib"))
+            if in_lib_dir and prefix is not None and prefix in prefix_map:
+                target_name, payload = prefix_map[prefix]
+                new_filename = f"{parent}/{target_name}" if parent else target_name
+                new.writestr(clone_zipinfo(info, filename=new_filename), payload)
+            else:
+                new.writestr(clone_zipinfo(info), old.read(info))
 
 
 def publish_candidates(asserts, candidates, names, run_dir, validate, metadata=None):
@@ -124,8 +186,8 @@ REMOVED_JARS = {"activation-1.1.jar", "javax.mail-1.6.2.jar"}
 LICENSE_FILES = ("AGPL-3.0.txt", "NOTICE.txt", "eGPS_licenseTerms.txt")
 
 
-def clone_zipinfo(src: zipfile.ZipInfo) -> zipfile.ZipInfo:
-    dst = zipfile.ZipInfo(filename=src.filename, date_time=src.date_time)
+def clone_zipinfo(src: zipfile.ZipInfo, filename: str | None = None) -> zipfile.ZipInfo:
+    dst = zipfile.ZipInfo(filename=filename if filename is not None else src.filename, date_time=src.date_time)
     dst.compress_type = src.compress_type
     dst.comment = src.comment
     dst.extra = src.extra
@@ -184,6 +246,7 @@ def repackage_zip(
     pathway_jar: bytes,
     shell_jar: bytes,
     macos_launcher: bytes | None = None,
+    egps_version: str = "0.0.1",
 ) -> tuple[str, dict[str, int]]:
     if not zip_path.is_file():
         raise FileNotFoundError(f"Missing release ZIP: {zip_path}")
@@ -195,8 +258,8 @@ def repackage_zip(
 
     license_payloads = {name: (license_dir / name).read_bytes() for name in LICENSE_FILES}
     replacements = {
-        "egps-pathway.browser-0.0.1.jar": pathway_jar,
-        "egps-shell-0.0.1.jar": shell_jar,
+        MODULE_JAR_PREFIX: (module_jar_name(egps_version), pathway_jar),
+        SHELL_JAR_PREFIX: (shell_jar_name(egps_version), shell_jar),
     }
 
     stats = {"copied": 0, "replaced_jars": 0, "removed_jars": 0, "written_licenses": 0}
@@ -239,13 +302,16 @@ def repackage_zip(
                     if name in license_targets or name in launch_targets:
                         continue
                     if not info.is_dir() and "/dependency-egps/" in f"/{name}":
-                        jar_name = name.rsplit("/", 1)[-1]
+                        parent_dir, jar_name = name.rsplit("/", 1) if "/" in name else ("", name)
                         if jar_name in REMOVED_JARS:
                             stats["removed_jars"] += 1
                             continue
-                        if jar_name in replacements:
-                            zout.writestr(clone_zipinfo(info), replacements[jar_name])
-                            seen.add(name)
+                        jar_prefix = match_egps_jar_prefix(jar_name)
+                        if jar_prefix in replacements:
+                            target_jar_name, target_payload = replacements[jar_prefix]
+                            new_name = f"{parent_dir}/{target_jar_name}" if parent_dir else target_jar_name
+                            zout.writestr(clone_zipinfo(info, filename=new_name), target_payload)
+                            seen.add(new_name)
                             stats["replaced_jars"] += 1
                             continue
                     if name in seen:
@@ -271,7 +337,7 @@ def repackage_zip(
                         info.external_attr = (stat.S_IFREG | 0o755) << 16
                     zout.writestr(info, payload)
 
-        check_egps_zip(Path(__file__).resolve().parents[1], tmp_path)
+        check_egps_zip(Path(__file__).resolve().parents[1], tmp_path, egps_version=egps_version)
         # Preserve the edition name for the no-JRE check.
         validation_path = tmp_path.with_name(zip_path.name + ".validated.zip")
         os.replace(tmp_path, validation_path)
@@ -318,6 +384,7 @@ def main() -> None:
     parser.add_argument("--platform-source-commit", default=None)
     parser.add_argument("--candidate-dir", type=Path, help="Publish a batch of prebuilt candidates")
     parser.add_argument("--collections-dir", type=Path, default=root.parent)
+    parser.add_argument("--egps-version", default="0.0.1")
     args = parser.parse_args()
 
     backup_dir = args.backup_dir or (args.asserts_dir / "backup_pre_blk06")
@@ -337,9 +404,10 @@ def main() -> None:
     originals.mkdir()
     candidates.mkdir()
     launcher = args.macos_launcher.read_bytes() if args.macos_launcher else None
-    jars = macos_jars(args.collections_dir) if any("macOS" in name for name in args.zips) and launcher is None else None
+    use_macos_baseline = args.candidate_dir is None and any("macOS" in name for name in args.zips) and launcher is None
+    jars = macos_jars(args.collections_dir, egps_version=args.egps_version) if use_macos_baseline else None
     for name in args.zips:
-        if "macOS" in name and launcher is None:
+        if use_macos_baseline and "macOS" in name:
             update_macos_jars(args.asserts_dir / name, candidates / name, jars)
         elif args.candidate_dir is not None:
             shutil.copy2(args.candidate_dir / name, candidates / name)
@@ -347,18 +415,18 @@ def main() -> None:
             shutil.copy2(args.asserts_dir / name, originals / name)
             shutil.copy2(originals / name, candidates / name)
             repackage_zip(candidates / name, run_dir / "inputs", args.license_dir,
-                                     pathway_bytes, shell_bytes, launcher)
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True).strip())
+                                     pathway_bytes, shell_bytes, launcher, egps_version=args.egps_version)
     def validate(path):
-        if "macOS" in path.name and launcher is None:
-            check_macos_jars(root, args.asserts_dir / path.name, path, jars)
+        if use_macos_baseline and "macOS" in path.name:
+            check_macos_jars(root, args.asserts_dir / path.name, path, jars, egps_version=args.egps_version)
         else:
-            check_egps_zip(root, path)
+            check_egps_zip(root, path, egps_version=args.egps_version)
             check_launchers(path)
+    macos_policy = "jars-only" if use_macos_baseline else ("direct-zip" if args.candidate_dir is not None else "native-or-unselected")
     hashes = publish_candidates(args.asserts_dir, candidates, args.zips, run_dir, validate,
-        {"commit": commit, "working_tree_dirty": dirty, "platform_source_commit": args.platform_source_commit,
-         "macos_policy": "jars-only" if jars else "native-or-unselected",
+        {"platform_source_commit": args.platform_source_commit,
+         "egps_version": args.egps_version,
+         "macos_policy": macos_policy,
          "macos_source_jars_sha256": {name: hashlib.sha256(payload).hexdigest() for name, payload in (jars or {}).items()}})
     sha_lines = [f"{digest}  {args.asserts_dir / name}" for name, digest in hashes.items()]
     print(f"Published {len(hashes)} validated ZIPs. Manifest: {run_dir / 'manifest.json'}")

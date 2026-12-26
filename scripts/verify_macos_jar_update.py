@@ -13,9 +13,10 @@ def main():
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--collections-dir", type=Path, default=root.parent)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--egps-version", default="0.0.1")
     args = parser.parse_args()
-    jars = macos_jars(args.collections_dir)
-    check_macos_jars(root, args.baseline, args.candidate, jars)
+    jars = macos_jars(args.collections_dir, egps_version=args.egps_version)
+    check_macos_jars(root, args.baseline, args.candidate, jars, egps_version=args.egps_version)
     report = {
         "baseline_sha256": hashlib.sha256(args.baseline.read_bytes()).hexdigest(),
         "output_sha256": hashlib.sha256(args.candidate.read_bytes()).hexdigest(),

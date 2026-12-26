@@ -30,6 +30,21 @@ def require_arm64(payload):
         raise ValueError("ARM64 launcher is missing its embedded code signature")
 
 
+def require_macho(payload):
+    if len(payload) < 8:
+        raise ValueError("Expected a valid macOS Mach-O launcher")
+    magic4 = payload[:4]
+    if magic4 in (b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca"):
+        return
+    if magic4 == b"\xcf\xfa\xed\xfe" and len(payload) >= 32:
+        cputype = struct.unpack_from("<I", payload, 4)[0]
+        if cputype in (0x100000c, 0x1000007):
+            _count, command_bytes = struct.unpack_from("<II", payload, 16)
+            if 32 + command_bytes <= len(payload):
+                return
+    raise ValueError("Expected a valid macOS Mach-O launcher (ARM64, x86_64, or Universal)")
+
+
 def check_launchers(path):
     templates = Path(__file__).resolve().parents[1] / "packaging/egps-launchers"
     with ZipFile(path) as archive:
@@ -54,14 +69,15 @@ def check_launchers(path):
 
         if any(".app/Contents/" in name for name in names):
             app = "eGPS_v2_macOS.app/Contents"
-            template("launch.sh", "macos/launch.sh", True)
-            template(f"{app}/Resources/script", "macos/script", True)
+            required("launch.sh", True)
+            required(f"{app}/Resources/script", True)
             required(f"{app}/Resources/jre/Contents/Home/bin/java", True)
+            required(f"{app}/Resources/jre/Contents/Home/lib/jspawnhelper", True)
             plist = plistlib.loads(required(f"{app}/Info.plist"))
             executable = plist["CFBundleExecutable"]
             if Path(executable).name != executable:
                 raise ValueError("Invalid CFBundleExecutable")
-            require_arm64(required(f"{app}/MacOS/{executable}", True))
+            require_macho(required(f"{app}/MacOS/{executable}", True))
         elif "windows" in top:
             template("start.bat", "windows/start.bat")
             template("start_noJRE.bat", "windows/start_noJRE.bat")

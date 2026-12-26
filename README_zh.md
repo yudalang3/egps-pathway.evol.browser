@@ -1,10 +1,15 @@
 # eGPS 通路进化浏览器
 
+> [English](README.md) | **简体中文**
+
 一个综合性的**通路进化浏览器**模块套件，用于进化分析、多序列比对（MSA）、系统树构建和通路进化可视化。
 
 ![通路进化浏览器 截图](https://github.com/yudalang3/egps-pathway.evol.browser/blob/main/snapshot/ScreenShot_PEBrowser.png?raw=true)
 
-如果您想要一个egps-base, egps-shell和egps-pathway.evol.browser 捆绑在一起的版本，请访问 https://github.com/yudalang3/eGPS2.1
+如果您想要一个egps-base, egps-shell和egps-pathway.evol.browser 捆绑在一起的版本，请访问：https://github.com/EvolGenLab/eGPS_2.0
+
+> [!IMPORTANT]
+> **面向不想深入了解 eGPS2 的终端用户**：请跳转 https://github.com/yudalang3/egps-pathway.evol.browser/releases/tag/Transfer-Notification
 
 ## 概述
 
@@ -12,7 +17,7 @@
 
 ### 主要功能
 
-- **通路进化浏览器**：具有系统发育上下文的交互式可视化
+- **通路进化浏览器**：具有系统发育上下文的生物通路交互式可视化
 - **系统发育工作流**：从MSA/MAF/距离矩阵构建系统树
 - **MSA工具箱**：MAFFT比对、裁剪与多格式查看
 - **进化距离分析**：距离矩阵计算与热力图展示
@@ -248,7 +253,7 @@ public ModuleVersion getVersion() {
 
 ## 外部语言集成
 
-Java 侧的 R 和 Python 桥接入口现在统一集中在 `src/api/rpython/`。
+Java 侧的 R 和 Python 桥接入口统一集中在 `src/api/rpython/`。
 
 当前示例包括：
 
@@ -351,4 +356,4 @@ System.setProperty("file.encoding", "UTF-8")
 
 **项目**：eGPS2 通路进化浏览器
 **版本**：2.2.0
-**最后更新**：2026-11-19
+**最后更新**：2026-12-26

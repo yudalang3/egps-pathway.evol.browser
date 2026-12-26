@@ -76,6 +76,7 @@ class EgpsZipComplianceTest(unittest.TestCase):
         root: Path,
         out_path: Path,
         *,
+        egps_version: str = "0.0.1",
         shell_overrides: dict[str, bytes] | None = None,
         extra_jars: dict[str, bytes] | None = None,
         zip_overrides: dict[str, bytes | None] | None = None,
@@ -108,8 +109,8 @@ class EgpsZipComplianceTest(unittest.TestCase):
             f"{top}/license/AGPL-3.0.txt": (release_lic_dir / "AGPL-3.0.txt").read_bytes(),
             f"{top}/license/NOTICE.txt": (release_lic_dir / "NOTICE.txt").read_bytes(),
             f"{top}/license/eGPS_licenseTerms.txt": (release_lic_dir / "eGPS_licenseTerms.txt").read_bytes(),
-            f"{top}/dependency-egps/egps-pathway.browser-0.0.1.jar": module_jar,
-            f"{top}/dependency-egps/egps-shell-0.0.1.jar": shell_jar,
+            f"{top}/dependency-egps/egps-pathway.browser-{egps_version}.jar": module_jar,
+            f"{top}/dependency-egps/egps-shell-{egps_version}.jar": shell_jar,
             f"{top}/dependency-egps/itextpdf-5.1.3.jar": itext_jar,
         }
         if extra_jars:
@@ -154,6 +155,53 @@ class EgpsZipComplianceTest(unittest.TestCase):
                     self.build_valid_zip(root, bad_zip, **kwargs)
                     with self.assertRaisesRegex(AssertionError, expected_msg):
                         check_egps_zip(root, bad_zip)
+
+    def test_custom_egps_version_and_stale_jar_rejection(self):
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as tmp:
+            v2_zip = Path(tmp, "v2.zip")
+            self.build_valid_zip(root, v2_zip, egps_version="2.0.1")
+            check_egps_zip(root, v2_zip, egps_version="2.0.1")
+
+            for stale_name in ("egps-shell-0.0.1.jar", "egps-base-0.0.1.jar"):
+                with self.subTest(stale_name=stale_name):
+                    stale_zip = Path(tmp, f"stale_{stale_name}.zip")
+                    self.build_valid_zip(
+                        root,
+                        stale_zip,
+                        egps_version="2.0.1",
+                        extra_jars={stale_name: make_jar_bytes({"a": b"1"})},
+                    )
+                    with self.assertRaisesRegex(AssertionError, "unexpected eGPS module JAR version"):
+                        check_egps_zip(root, stale_zip, egps_version="2.0.1")
+
+    def test_macos_top_level_licenses_and_jspawnhelper_exec_bit(self):
+        root = Path(__file__).resolve().parents[1]
+        release_lic_dir = root / "packaging/egps-release-licenses"
+        with TemporaryDirectory() as tmp:
+            mac_zip = Path(tmp, "mac.zip")
+            self.build_valid_zip(root, mac_zip, egps_version="2.0.1")
+            with ZipFile(mac_zip, "a") as archive:
+                # Presence of .app/Contents/Resources must not require duplicate Resources/license/.
+                script_info = ZipInfo("eGPS_v2_ubuntu_x64/eGPS_v2_macOS.app/Contents/Resources/script")
+                script_info.create_system = 3
+                script_info.external_attr = (stat.S_IFREG | 0o755) << 16
+                archive.writestr(script_info, b"echo ok\n")
+                info = ZipInfo("eGPS_v2_ubuntu_x64/eGPS_v2_macOS.app/Contents/Resources/jre/Contents/Home/lib/jspawnhelper")
+                info.create_system = 3
+                info.external_attr = (stat.S_IFREG | 0o755) << 16
+                archive.writestr(info, b"helper")
+            check_egps_zip(root, mac_zip, egps_version="2.0.1")
+
+            bad_mac_zip = Path(tmp, "bad_mac.zip")
+            self.build_valid_zip(root, bad_mac_zip, egps_version="2.0.1")
+            with ZipFile(bad_mac_zip, "a") as archive:
+                info = ZipInfo("eGPS_v2_ubuntu_x64/eGPS_v2_macOS.app/Contents/Resources/jre/Contents/Home/lib/jspawnhelper")
+                info.create_system = 3
+                info.external_attr = (stat.S_IFREG | 0o644) << 16
+                archive.writestr(info, b"helper")
+            with self.assertRaisesRegex(AssertionError, "executable permission"):
+                check_egps_zip(root, bad_mac_zip, egps_version="2.0.1")
 
 
 if __name__ == "__main__":

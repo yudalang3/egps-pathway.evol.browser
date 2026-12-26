@@ -1,5 +1,7 @@
 # 当前文档索引
 
+> [English](README.md) | **简体中文**
+
 ## 概览
 
 这个目录保存项目当前可直接阅读的文档集。
@@ -19,7 +21,8 @@
 | 依赖 DAG 与分层架构 | [module_dependency_dag.md](module_dependency_dag.md) | [module_dependency_dag_zh.md](module_dependency_dag_zh.md) |
 | 依赖树 | [module_dependency_tree.md](module_dependency_tree.md) | [module_dependency_tree_zh.md](module_dependency_tree_zh.md) |
 | VOICE 接入状态 | [voice_migration_status.md](voice_migration_status.md) | [voice_migration_status_zh.md](voice_migration_status_zh.md) |
-| 模块启动脚本与独立窗口可行性评估 | [launchers/README.md](../../launchers/README.md) | [standalone_launch_plan.md](../../standalone_launch_plan.md) |
+| 模块启动脚本 | — | [launchers/README.md](../../launchers/README.md) |
+| 独立窗口启动可行性评估 | — | [standalone_launch_plan.md](../../standalone_launch_plan.md) |
 
 ---
 
@@ -61,7 +64,8 @@
 | 主题 | English | 中文 |
 |------|---------|------|
 | R/Python 桥接入口 | [external_language_api.md](external_language_api.md) | [external_language_api_zh.md](external_language_api_zh.md) |
-| `yytree` R 包说明与教学示例 | [rPackage/README.md](../../rPackage/README.md) | [rPackage/examples/README.md](../../rPackage/examples/README.md) |
+| `yytree` R 包说明 | —（中文为主） | [rPackage/README.md](../../rPackage/README.md) |
+| `yytree` 教学示例（58 份脚本） | [rPackage/examples/README.md](../../rPackage/examples/README.md)（双语） | [rPackage/examples/README.md](../../rPackage/examples/README.md)（双语） |
 
 ---
 

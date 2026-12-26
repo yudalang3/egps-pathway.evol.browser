@@ -1,5 +1,7 @@
 # 外部语言桥接 API
 
+> [English](README.md) | **简体中文**
+
 ## 概览
 
 `src/api/rpython/` 存放面向 Python 和 R wrapper 的 Java bridge 入口。
