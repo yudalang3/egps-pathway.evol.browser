@@ -2,9 +2,8 @@
 
 > **English** | [简体中文](README_zh.md)
 
-A comprehensive **Pathway evolutionary browser** module suite for evolutionary analysis, multiple sequence alignment (MSA), phylogenetic tree construction, and pathway evolution visualization.
+A comprehensive **Pathway evolutionary browser** module **suite** for evolutionary analysis, multiple sequence alignment (MSA), phylogenetic tree construction and visualization ( Modern Tree View), and pathway evolution visualization.
 
-![Pathway Evolution Browser screenshot](https://github.com/yudalang3/egps-pathway.evol.browser/blob/main/snapshot/ScreenShot_PEBrowser.png?raw=true)
 
 If you would like a bundled version that includes egps-base, egps-shell, and egps-pathway.evol.browser, please visit: https://github.com/EvolGenLab/eGPS_2.0
 
@@ -19,6 +18,7 @@ If you would like a bundled version that includes egps-base, egps-shell, and egp
 
 - **Pathway evolutionary browser**: Interactive visualization with phylogenetic context of biological pathways
 - **Phylogenetic workflows**: Build trees from MSA/MAF/distance matrices
+- **Modern Tree View**: The important phylogenetic tree visualization tool
 - **MSA toolkit**: MAFFT alignment, trimming, and multi-format viewers
 - **Evolutionary distance analysis**: Distance matrix computation and heatmap visualization
 

@@ -2,9 +2,9 @@
 
 > [English](README.md) | **简体中文**
 
-一个综合性的**通路进化浏览器**模块套件，用于进化分析、多序列比对（MSA）、系统树构建和通路进化可视化。
+一个综合性的**通路进化浏览器**模块**套件**，用于进化分析、多序列比对（MSA）、系统树构建与可视化( Modern Tree View)，以及通路进化可视化。
 
-![通路进化浏览器 截图](https://github.com/yudalang3/egps-pathway.evol.browser/blob/main/snapshot/ScreenShot_PEBrowser.png?raw=true)
+
 
 如果您想要一个egps-base, egps-shell和egps-pathway.evol.browser 捆绑在一起的版本，请访问：https://github.com/EvolGenLab/eGPS_2.0
 
@@ -19,6 +19,7 @@
 
 - **通路进化浏览器**：具有系统发育上下文的生物通路交互式可视化
 - **系统发育工作流**：从MSA/MAF/距离矩阵构建系统树
+- 现代化进化树 **Modern Tree View**: 重要的可视化工具
 - **MSA工具箱**：MAFFT比对、裁剪与多格式查看
 - **进化距离分析**：距离矩阵计算与热力图展示
 
