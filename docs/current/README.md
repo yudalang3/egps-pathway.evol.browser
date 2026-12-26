@@ -22,7 +22,7 @@ Documentation follows this convention:
 | Dependency tree | [module_dependency_tree.md](module_dependency_tree.md) | [module_dependency_tree_zh.md](module_dependency_tree_zh.md) |
 | VOICE adoption status | [voice_migration_status.md](voice_migration_status.md) | [voice_migration_status_zh.md](voice_migration_status_zh.md) |
 | Module launcher scripts | — | [launchers/README.md](../../launchers/README.md) |
-| Standalone launch evaluation | — | [standalone_launch_plan.md](../../standalone_launch_plan.md) |
+| Standalone launch evaluation | — | [standalone_launch_roadmap.md](../../standalone_launch_roadmap.md) |
 
 ---
 

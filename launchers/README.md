@@ -94,4 +94,4 @@ bash '/mnt/c/项目目录/egps-pathway.evol.browser/launchers/launch_module_path
 | WSL 没有窗口或出现显示环境错误 | 检查 WSLg / X Server 及其显示配置；脚本无法代替图形显示环境。 |
 | 打开了 eGPS2 工作台 | 这是当前实现的正常行为，目标模块会在工作台中打开。部分模块还需要先在导入界面提供数据。 |
 
-更多构建说明见 [项目中文 README](../README_zh.md)；启动架构与独立窗口评估见 [standalone_launch_plan.md](../standalone_launch_plan.md)。
+更多构建说明见 [项目中文 README](../README_zh.md)；启动架构与独立窗口评估见 [standalone_launch_roadmap.md](../standalone_launch_roadmap.md)。

@@ -328,7 +328,7 @@ Software source code and the `yytree` R package are licensed under the Apache Li
 For detailed developer information, see:
 - [docs/current/README.md](docs/current/README.md) - Current documentation index (local AI developer guidance is in untracked `CLAUDE.md` / `AGENTS.md`)
 - [modules_we_have.md](docs/current/modules_we_have.md) - Detailed module specifications (all 23 modules)
-- [launchers/README.md](launchers/README.md) & [standalone_launch_plan.md](standalone_launch_plan.md) - Module launcher scripts and standalone launch architecture evaluation
+- [launchers/README.md](launchers/README.md) & [standalone_launch_roadmap.md](standalone_launch_roadmap.md) - Module launcher scripts and standalone launch architecture evaluation
 - [rPackage/README.md](rPackage/README.md) - `yytree` R package user and developer guide
 - [src/api/rpython/README.md](src/api/rpython/README.md) - R/Python bridge entry-point guide
 

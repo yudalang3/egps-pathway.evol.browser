@@ -22,7 +22,7 @@
 | 依赖树 | [module_dependency_tree.md](module_dependency_tree.md) | [module_dependency_tree_zh.md](module_dependency_tree_zh.md) |
 | VOICE 接入状态 | [voice_migration_status.md](voice_migration_status.md) | [voice_migration_status_zh.md](voice_migration_status_zh.md) |
 | 模块启动脚本 | — | [launchers/README.md](../../launchers/README.md) |
-| 独立窗口启动可行性评估 | — | [standalone_launch_plan.md](../../standalone_launch_plan.md) |
+| 独立窗口启动可行性评估 | — | [standalone_launch_roadmap.md](../../standalone_launch_roadmap.md) |
 
 ---
 
