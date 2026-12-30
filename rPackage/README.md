@@ -1,5 +1,9 @@
 # yytree
 
+首次在苹果电脑上使用，请参阅 [macOS 中文安装与故障排查教程](INSTALL_macos_zh.md)，从安装 R 到首次出图逐步操作，并提供 Conda 安装路线。
+
+For step-by-step installation and troubleshooting on a Mac, see the [macOS installation guide in English](INSTALL_macos.md), including the Conda installation route.
+
 使用 `export(plot = p, file = "plot.pdf")` 导出完整画布，支持 PDF、SVG 和 PPTX。
 先调用 `config_yytree()`，无需打开预览窗口。文件尺寸沿用 R 对象的宽高；已有文件直接覆盖。
 GUI 中的缩放、滚动及尚未复制回 R 的编辑不进入 R 端 `export()` 函数导出。预览窗口工具栏中的 `Export` 按钮则可将当前窗口的完整图形保存为 PDF、SVG 或 PPTX（包含窗口内已完成的自由形状编辑，忽略缩放和平移；保存对话框记忆目录并在覆盖前确认）。PPTX 采用本地矢量适配导出器（详见文末导出说明）。
