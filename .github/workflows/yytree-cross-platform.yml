@@ -66,9 +66,10 @@ jobs:
           - os: ubuntu-latest
             url_input: egps_linux_url
             folder: eGPS_v2_ubuntu_x64
-          - os: macos-15
-            url_input: egps_macos_url
-            folder: eGPS_v2_macOS_AArch64
+          # Temporarily paused while macOS ARM64 runner capacity is limited.
+          # - os: macos-15
+          #   url_input: egps_macos_url
+          #   folder: eGPS_v2_macOS_AArch64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
