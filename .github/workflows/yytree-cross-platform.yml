@@ -66,9 +66,10 @@ jobs:
           - os: ubuntu-latest
             url_input: egps_linux_url
             folder: eGPS_v2_ubuntu_x64
-          - os: macos-15
-            url_input: egps_macos_url
-            folder: eGPS_v2_macOS_AArch64
+          # Temporarily paused while macOS ARM64 runner capacity is limited.
+          # - os: macos-15
+          #   url_input: egps_macos_url
+          #   folder: eGPS_v2_macOS_AArch64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -83,11 +84,18 @@ jobs:
           r-version: 'release'
           use-public-rspm: true
 
+      - name: Install libuv headers for fs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libuv1-dev
+
       - name: Install R package dependencies
         shell: Rscript {0}
         run: |
-          install.packages(c("processx", "jsonlite", "ape", "testthat", "pkgload"),
-                           repos = "https://cloud.r-project.org")
+          packages <- c("processx", "jsonlite", "ape", "testthat", "pkgload")
+          print(getOption("repos"))
+          install.packages(packages)
+          missing <- packages[!vapply(packages, requireNamespace, logical(1))]
+          if (length(missing)) stop("Cannot load: ", paste(missing, collapse = ", "))
 
       - name: Build and check yytree source package
         shell: bash
@@ -241,4 +249,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rcheck-${{ matrix.os }}
-          path: temp/ci-check/yytree.Rcheck/00check.log
+          path: |
+            temp/ci-check/yytree.Rcheck/00check.log
+            temp/ci-check/yytree.Rcheck/tests/*.Rout*

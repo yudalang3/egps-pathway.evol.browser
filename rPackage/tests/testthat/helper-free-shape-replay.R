@@ -71,8 +71,20 @@ verify_replay_layers <- function(actual, fixture) {
         value <- normalize_replay_source(value)
         reference <- normalize_replay_source(reference)
       }
-      if (!replay_equal(value, reference, tolerance))
+      if (!replay_equal(value, reference, tolerance)) {
+        if (key == "cells" && identical(lengths(value), lengths(reference))) {
+          for (row in seq_along(reference)) {
+            cols <- which(!vapply(seq_along(reference[[row]]), function(col)
+              identical(value[[row]][[col]], reference[[row]][[col]]), logical(1)))
+            if (!length(cols)) next
+            details <- vapply(utils::head(cols), function(col) paste0(
+              "[", row, ",", col, "] input=", expected[[i]]$source$matrix[[row]][[col]],
+              " expected=", reference[[row]][[col]], " actual=", value[[row]][[col]]), "")
+            stop(name, ": layer ", i, " field cells differs: ", paste(details, collapse = "; "), call. = FALSE)
+          }
+        }
         stop(name, ": layer ", i, " field ", key, " differs", call. = FALSE)
+      }
     }
     extra_keys <- setdiff(names(actual[[i]]), names(expected[[i]]))
     extra_non_null <- extra_keys[!vapply(extra_keys, function(k) is.null(actual[[i]][[k]]), logical(1L))]

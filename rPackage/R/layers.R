@@ -40,11 +40,26 @@ leaf_annotation_rect <- function(df, legend = "top_right", colors = NULL, width 
   .layer("track", names = as.character(df$name), columns = values, legend = .legend(legend),
          width = width, text_rotation = text_rotation, legend_titles = if (is.null(title)) NULL else as.list(title))
 }
+.heat_palette <- function(colors) {
+  channels <- grDevices::col2rgb(colors, alpha = TRUE) / 255
+  if (ncol(channels) == 1L) channels <- channels[, c(1L, 1L)]
+  stops <- seq.int(0, 1, length.out = ncol(channels))
+  samples <- seq.int(0, 1, length.out = 256L)
+  left <- findInterval(samples, stops, all.inside = TRUE)
+  fraction <- (samples - stops[left]) / (stops[left + 1L] - stops[left])
+
+  # Match FreeShapes.channel: a fused multiply-add can change a truncated byte.
+  start <- channels[, left]
+  delta <- (channels[, left + 1L] - start) * rep(fraction, each = 4L)
+  rgba <- (start + delta) * 255
+  rgba[, 256L] <- channels[, ncol(channels)] * 255
+  grDevices::rgb(rgba[1, ], rgba[2, ], rgba[3, ], rgba[4, ], maxColorValue = 255)
+}
 .heat_colors <- function(x, colors, limits) {
   if (!is.matrix(x) || !is.numeric(x) || !all(dim(x) > 0) || any(is.infinite(x))) stop("Expected a nonempty finite numeric matrix (NA allowed).")
   if (is.null(limits)) limits <- if (all(is.na(x))) c(0, 1) else range(x, na.rm = TRUE)
   if (length(limits) != 2 || any(!is.finite(limits)) || limits[1] > limits[2]) stop("Invalid heatmap limits.")
-  palette <- grDevices::colorRampPalette(colors, alpha = TRUE)(256)
+  palette <- .heat_palette(colors)
   span <- diff(limits)
   clipped <- pmax(limits[1], pmin(limits[2], x))
   if (span == 0) index <- matrix(128, nrow(x), ncol(x)) else {
