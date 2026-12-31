@@ -94,6 +94,15 @@ test_that("all 18 editor scenarios replay their layers and round-trip through RD
   expect_error(verify_replay_layers(first_with_extra, fixtures[[1]]), "unexpected extra field")
 })
 
+test_that("replay reports a one-channel difference with the failing input and colors", {
+  fixtures <- jsonlite::fromJSON(test_path("fixtures", "free-shape-roundtrip.json"), simplifyVector = FALSE)
+  fixture <- fixtures[[match("heatmap_rgba_ramp", verify_replay_manifest(fixtures))]]
+  layers <- fixture$layers
+  layers[[1]]$cells[[1]][[16]] <- "#3537383B"
+  expect_error(verify_replay_layers(layers, fixture),
+               "input=15 expected=#3437383B actual=#3537383B", fixed = TRUE)
+})
+
 test_that("replay validates both sides of a heatmap source and preserves numeric stroke types", {
   fixtures <- jsonlite::fromJSON(test_path("fixtures", "free-shape-roundtrip.json"), simplifyVector = FALSE)
   fixture <- fixtures[[match("heatmap_all_na", replay_names)]]
